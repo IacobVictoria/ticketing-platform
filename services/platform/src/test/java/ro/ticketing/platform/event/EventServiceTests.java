@@ -10,6 +10,7 @@ import ro.ticketing.platform.TestcontainersConfiguration;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,6 +19,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class EventServiceTests {
+
+    /** A moment in the past: tickets are already on sale for every event created with it. */
+    static final Instant SALES_OPEN = Instant.parse("2026-01-01T00:00:00Z");
 
     @Autowired
     EventService eventService;
@@ -41,7 +45,7 @@ class EventServiceTests {
 
     @Test
     void createdEventStartsAsDraft() {
-        Event event = eventService.create("Concert", "Open air", inDays(30), venueId);
+        Event event = eventService.create("Concert", "Open air", inDays(30), SALES_OPEN, venueId);
 
         Event loaded = eventService.getById(event.getId());
         assertThat(loaded.getStatus()).isEqualTo(EventStatus.DRAFT);
@@ -51,21 +55,41 @@ class EventServiceTests {
 
     @Test
     void rejectsEventInThePast() {
-        assertThatThrownBy(() -> eventService.create("Old", null, Instant.now().minusSeconds(60), venueId))
+        assertThatThrownBy(() -> eventService.create("Old", null, Instant.now().minusSeconds(60), SALES_OPEN, venueId))
                 .isInstanceOf(EventStartInPastException.class);
     }
 
     @Test
+    void rejectsSalesStartingAfterTheEvent() {
+        Instant startsAt = inDays(30);
+
+        assertThatThrownBy(() -> eventService.create("Concert", null, startsAt, startsAt.plusSeconds(1), venueId))
+                .isInstanceOf(SalesStartInvalidException.class);
+        assertThatThrownBy(() -> eventService.create("Concert", null, startsAt, startsAt, venueId))
+                .isInstanceOf(SalesStartInvalidException.class);
+    }
+
+    @Test
+    void createdEventKeepsItsSalesStart() {
+        // whole seconds: Java keeps nanoseconds, PostgreSQL only microseconds
+        Instant salesStartAt = inDays(7).truncatedTo(ChronoUnit.SECONDS);
+
+        Event event = eventService.create("Concert", null, inDays(30), salesStartAt, venueId);
+
+        assertThat(eventService.getById(event.getId()).getSalesStartAt()).isEqualTo(salesStartAt);
+    }
+
+    @Test
     void rejectsUnknownVenue() {
-        assertThatThrownBy(() -> eventService.create("Concert", null, inDays(30), UUID.randomUUID()))
+        assertThatThrownBy(() -> eventService.create("Concert", null, inDays(30), SALES_OPEN, UUID.randomUUID()))
                 .hasFieldOrPropertyWithValue("code", "VENUE_NOT_FOUND");
     }
 
     @Test
     void publishedEventsAreListedByStartDate() {
-        Event later = eventService.create("Later", null, inDays(60), venueId);
-        Event sooner = eventService.create("Sooner", null, inDays(10), venueId);
-        Event draft = eventService.create("Draft", null, inDays(5), venueId);
+        Event later = eventService.create("Later", null, inDays(60), SALES_OPEN, venueId);
+        Event sooner = eventService.create("Sooner", null, inDays(10), SALES_OPEN, venueId);
+        Event draft = eventService.create("Draft", null, inDays(5), SALES_OPEN, venueId);
         eventService.publish(later.getId());
         eventService.publish(sooner.getId());
 
@@ -77,7 +101,7 @@ class EventServiceTests {
 
     @Test
     void cannotPublishTwice() {
-        Event event = eventService.create("Concert", null, inDays(30), venueId);
+        Event event = eventService.create("Concert", null, inDays(30), SALES_OPEN, venueId);
         eventService.publish(event.getId());
 
         assertThatThrownBy(() -> eventService.publish(event.getId()))
@@ -86,7 +110,7 @@ class EventServiceTests {
 
     @Test
     void cannotPublishWithoutVenue() {
-        Event event = eventService.create("Concert", null, inDays(30), null);
+        Event event = eventService.create("Concert", null, inDays(30), SALES_OPEN, null);
 
         assertThatThrownBy(() -> eventService.publish(event.getId()))
                 .isInstanceOf(EventVenueMissingException.class);

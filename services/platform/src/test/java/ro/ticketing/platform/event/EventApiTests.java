@@ -52,7 +52,7 @@ class EventApiTests {
     @Test
     void draftWithoutVenueCanGetOneAndBePublished() {
         String id = idOf(postJson("""
-                {"name": "Concert", "startsAt": "%s"}
+                {"name": "Concert", "startsAt": "%s", "salesStartAt": "2026-01-01T00:00:00Z"}
                 """.formatted(inDays(30))));
 
         assertThat(assignVenue(id, venueId))
@@ -85,7 +85,7 @@ class EventApiTests {
     @Test
     void createWithUnknownVenueReturns404() {
         MvcTestResult result = postJson("""
-                {"name": "Concert", "startsAt": "%s", "venueId": "%s"}
+                {"name": "Concert", "startsAt": "%s", "salesStartAt": "2026-01-01T00:00:00Z", "venueId": "%s"}
                 """.formatted(inDays(30), UUID.randomUUID()));
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
@@ -95,7 +95,7 @@ class EventApiTests {
     @Test
     void publishWithoutVenueReturns422() {
         String id = idOf(postJson("""
-                {"name": "Concert", "startsAt": "%s"}
+                {"name": "Concert", "startsAt": "%s", "salesStartAt": "2026-01-01T00:00:00Z"}
                 """.formatted(inDays(30))));
 
         assertThat(mvc.post().with(ADMIN).uri("/api/events/{id}/publish", id))
@@ -134,7 +134,7 @@ class EventApiTests {
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
         assertThat(result).bodyJson().extractingPath("$.errors[*].field").asArray()
-                .containsExactlyInAnyOrder("name", "startsAt");
+                .containsExactlyInAnyOrder("name", "startsAt", "salesStartAt");
     }
 
     @Test
@@ -195,7 +195,7 @@ class EventApiTests {
 
     private MvcTestResult createEvent(String name, Instant startsAt) {
         return postJson("""
-                {"name": "%s", "startsAt": "%s", "venueId": "%s"}
+                {"name": "%s", "startsAt": "%s", "salesStartAt": "2026-01-01T00:00:00Z", "venueId": "%s"}
                 """.formatted(name, startsAt, venueId));
     }
 

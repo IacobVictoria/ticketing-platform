@@ -12,8 +12,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Only {@link #requireExists(UUID)} is public: it is the venue module's API for other modules (e.g. events).
- * Everything else is used by {@link VenueController} inside this package.
+ * The public methods ({@link #requireExists}, {@link #requireSectorInVenue}, {@link #findSeat}) are the venue
+ * module's API for other modules (e.g. events). Everything else is used by {@link VenueController} inside this package.
  */
 @Service
 @Transactional(readOnly = true)
@@ -39,6 +39,19 @@ public class VenueService {
         if (venueRepository.findForShareById(venueId).isEmpty()) {
             throw new VenueNotFoundException(venueId);
         }
+    }
+
+    /** Fails with SECTOR_NOT_FOUND if the sector does not exist or belongs to another venue. */
+    public void requireSectorInVenue(UUID venueId, UUID sectorId) {
+        getSector(venueId, sectorId);
+    }
+
+    /** Fails with SEAT_NOT_FOUND if the seat does not exist or belongs to another venue. */
+    public SeatInfo findSeat(UUID venueId, UUID seatId) {
+        Seat seat = seatRepository.findByIdAndSectorVenueId(seatId, venueId)
+                .orElseThrow(() -> new SeatNotFoundException(venueId, seatId));
+        Sector sector = seat.getSector();
+        return new SeatInfo(seat.getId(), sector.getId(), sector.getName(), seat.getRowLabel(), seat.getSeatNumber());
     }
 
     @Transactional

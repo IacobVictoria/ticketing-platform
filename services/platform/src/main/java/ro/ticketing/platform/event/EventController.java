@@ -30,7 +30,7 @@ class EventController {
     ResponseEntity<EventResponse> create(@Valid @RequestBody CreateEventRequest request,
             UriComponentsBuilder uriBuilder) {
         Event event = eventService.create(request.name(), request.description(), request.startsAt(),
-                request.venueId());
+                request.salesStartAt(), request.venueId());
         URI location = uriBuilder.path("/api/events/{id}").buildAndExpand(event.getId()).toUri();
         return ResponseEntity.created(location).body(EventResponse.from(event));
     }
@@ -60,5 +60,24 @@ class EventController {
     @PostMapping("/{id}/cancel")
     EventResponse cancel(@PathVariable UUID id) {
         return EventResponse.from(eventService.cancel(id));
+    }
+
+    /** PUT = "set it to this value": the first call creates the price, the next ones change it. */
+    @PutMapping("/{id}/prices/{sectorId}")
+    PriceResponse setPrice(@PathVariable UUID id, @PathVariable UUID sectorId,
+            @Valid @RequestBody SetPriceRequest request) {
+        return PriceResponse.from(eventService.setPrice(id, sectorId, request.price()));
+    }
+
+    @GetMapping("/{id}/prices")
+    List<PriceResponse> prices(@PathVariable UUID id, HttpServletRequest request) {
+        boolean isAdmin = request.isUserInRole("ADMIN");
+        return eventService.prices(id, isAdmin).stream().map(PriceResponse::from).toList();
+    }
+
+    @GetMapping("/{id}/seats/{seatId}")
+    EventSeatResponse seat(@PathVariable UUID id, @PathVariable UUID seatId, HttpServletRequest request) {
+        boolean isAdmin = request.isUserInRole("ADMIN");
+        return eventService.getSeat(id, seatId, isAdmin);
     }
 }

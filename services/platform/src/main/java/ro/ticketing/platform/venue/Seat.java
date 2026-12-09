@@ -39,6 +39,10 @@ class Seat extends BaseEntity {
         return rowLabel.strip().toUpperCase(Locale.ROOT);
     }
 
+    Sector getSector() {
+        return sector;
+    }
+
     String getRowLabel() {
         return rowLabel;
     }

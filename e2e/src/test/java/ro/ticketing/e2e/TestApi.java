@@ -65,7 +65,7 @@ class TestApi {
         String venueId = idFrom(request.post("/api/venues", asAdmin(token)
                 .setData(Map.of("name", "Sala E2E", "city", "Cluj-Napoca", "address", "Str. Testelor 1"))));
 
-        idFrom(request.post("/api/venues/" + venueId + "/sectors", asAdmin(token)
+        String standingId = idFrom(request.post("/api/venues/" + venueId + "/sectors", asAdmin(token)
                 .setData(Map.of("name", "Gazon", "kind", "STANDING", "capacity", 5000))));
         String seatedId = idFrom(request.post("/api/venues/" + venueId + "/sectors", asAdmin(token)
                 .setData(Map.of("name", "Tribuna 1", "kind", "SEATED"))));
@@ -73,15 +73,25 @@ class TestApi {
                 .setData(Map.of("rowLabel", "A", "seats", 20))));
 
         String startsAt = Instant.now().plus(30, ChronoUnit.DAYS).toString();
+        String salesStartAt = Instant.now().toString();
         String eventId = idFrom(request.post("/api/events", asAdmin(token)
                 .setData(Map.of("name", eventName, "description", "Creat de testele E2E",
-                        "startsAt", startsAt, "venueId", venueId))));
+                        "startsAt", startsAt, "salesStartAt", salesStartAt, "venueId", venueId))));
+
+        setPrice(request, token, eventId, standingId, 150);
+        setPrice(request, token, eventId, seatedId, 250);
 
         if (publish) {
             APIResponse published = request.post("/api/events/" + eventId + "/publish", asAdmin(token));
             assertEquals(200, published.status(), published.text());
         }
         return eventId;
+    }
+
+    private static void setPrice(APIRequestContext request, String token, String eventId, String sectorId, int price) {
+        APIResponse response = request.put("/api/events/" + eventId + "/prices/" + sectorId,
+                asAdmin(token).setData(Map.of("price", price)));
+        assertEquals(200, response.status(), response.text());
     }
 
     /** Request options with the admin's access token in the Authorization header. */

@@ -8,5 +8,22 @@ spring:
     username: app
     password: secret
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
+  mvc:
+    # errors (validation, malformed JSON...) answer with the same ProblemDetail JSON as our own errors
+    problemdetails:
+      enabled: true
+app:
+  # booking asks platform about seats and prices (REST); it never reads platform's database
+  platform-url: ${PLATFORM_URL:http://localhost:8081}
+  jwt:
+    # must be the same as in platform: platform signs the tokens, booking only checks them
+    issuer: ticketing-platform
+    secret: ${JWT_SECRET:local-dev-secret-change-me-0123456789abcdef}
+  reservation:
+    # how long a seat stays held for the user who reserved it; unpaid after that, it is free again
+    ttl: 10m
+    # how often the background job marks overdue reservations as EXPIRED
+    expiry-check-interval: 30s

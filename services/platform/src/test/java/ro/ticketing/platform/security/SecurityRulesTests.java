@@ -130,7 +130,7 @@ class SecurityRulesTests {
     @Test
     void draftEventsAreVisibleOnlyToAdmins() {
         String eventId = JsonPath.read(bodyOf(postJson("/api/events", adminToken, """
-                {"name": "Concert secret", "startsAt": "%s"}
+                {"name": "Concert secret", "startsAt": "%s", "salesStartAt": "2026-01-01T00:00:00Z"}
                 """.formatted(Instant.now().plus(Duration.ofDays(30))))), "$.id");
 
         assertThat(mvc.get().uri("/api/events/{id}", eventId)).hasStatus(HttpStatus.NOT_FOUND);

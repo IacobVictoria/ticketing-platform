@@ -8,6 +8,6 @@ import java.util.UUID;
 class EventVenueMissingException extends BusinessRuleException {
 
     EventVenueMissingException(UUID eventId) {
-        super("EVENT_VENUE_MISSING", "An event needs a venue before it can be published", Map.of("eventId", eventId));
+        super("EVENT_VENUE_MISSING", "The event has no venue yet", Map.of("eventId", eventId));
     }
 }

@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 interface SeatRepository extends JpaRepository<Seat, UUID> {
@@ -16,6 +17,9 @@ interface SeatRepository extends JpaRepository<Seat, UUID> {
             order by length(s.rowLabel), s.rowLabel, s.seatNumber
             """)
     List<Seat> findInRowOrder(@Param("sectorId") UUID sectorId);
+
+    /** The seat, but only if it is in this venue (seat -> sector -> venue). */
+    Optional<Seat> findByIdAndSectorVenueId(UUID id, UUID venueId);
 
     boolean existsBySectorIdAndRowLabel(UUID sectorId, String rowLabel);
 

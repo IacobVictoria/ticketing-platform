@@ -23,6 +23,10 @@ class Event extends BaseEntity {
     @Column(nullable = false)
     private Instant startsAt;
 
+    /** When tickets go on sale; booking refuses reservations before this moment. */
+    @Column(nullable = false)
+    private Instant salesStartAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private EventStatus status;
@@ -33,10 +37,11 @@ class Event extends BaseEntity {
     protected Event() {
     }
 
-    Event(String name, String description, Instant startsAt, UUID venueId) {
+    Event(String name, String description, Instant startsAt, Instant salesStartAt, UUID venueId) {
         this.name = name;
         this.description = description;
         this.startsAt = startsAt;
+        this.salesStartAt = salesStartAt;
         this.venueId = venueId;
         this.status = EventStatus.DRAFT;
     }
@@ -59,6 +64,16 @@ class Event extends BaseEntity {
         this.venueId = venueId;
     }
 
+    /** Prices are set while the event is a draft: once on sale, everyone must pay the same announced price. */
+    void checkPricesCanChange() {
+        if (status != EventStatus.DRAFT) {
+            throw new InvalidEventStateException(getId(), status, "change the prices of");
+        }
+        if (venueId == null) {
+            throw new EventVenueMissingException(getId());
+        }
+    }
+
     void cancel() {
         if (status == EventStatus.CANCELLED) {
             throw new InvalidEventStateException(getId(), status, "cancel");
@@ -76,6 +91,10 @@ class Event extends BaseEntity {
 
     Instant getStartsAt() {
         return startsAt;
+    }
+
+    Instant getSalesStartAt() {
+        return salesStartAt;
     }
 
     EventStatus getStatus() {
