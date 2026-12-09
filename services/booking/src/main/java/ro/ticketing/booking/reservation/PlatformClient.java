@@ -1,0 +1,56 @@
+package ro.ticketing.booking.reservation;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import ro.ticketing.booking.BookingException;
+
+import java.time.Duration;
+import java.util.UUID;
+
+/**
+ * Talks to the platform service over HTTP. Booking never reads platform's database (database per service).
+ * Like Laravel's Http::get(...), but typed: the JSON answer becomes an EventSeat record.
+ */
+@Component
+class PlatformClient {
+
+    private final RestClient restClient;
+
+    PlatformClient(@Value("${app.platform-url}") String platformUrl) {
+        // without timeouts, a platform that stops answering would block our request threads forever
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+
+        this.restClient = RestClient.builder()
+                .baseUrl(platformUrl)
+                .requestFactory(requestFactory)
+                .build();
+    }
+
+    EventSeat getSeat(UUID eventId, UUID seatId) {
+        try {
+            return restClient.get()
+                    .uri("/api/events/{eventId}/seats/{seatId}", eventId, seatId)
+                    .retrieve()
+                    .body(EventSeat.class);
+        } catch (HttpClientErrorException.NotFound e) {
+            // unknown event, draft event, or a seat that is not in the event's venue
+            throw new BookingException(HttpStatus.NOT_FOUND, "SEAT_NOT_FOUND",
+                    "Seat %s does not exist for event %s".formatted(seatId, eventId));
+        } catch (HttpClientErrorException e) {
+            // e.g. 422 SECTOR_NOT_ON_SALE: the seat's sector has no price for this event
+            throw new BookingException(HttpStatus.UNPROCESSABLE_CONTENT, "SEAT_NOT_ON_SALE",
+                    "Seat %s is not on sale for event %s".formatted(seatId, eventId));
+        } catch (RestClientException e) {
+            // platform is down, too slow, or answered 5xx
+            throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE, "PLATFORM_UNAVAILABLE",
+                    "Cannot check the seat right now, try again");
+        }
+    }
+}

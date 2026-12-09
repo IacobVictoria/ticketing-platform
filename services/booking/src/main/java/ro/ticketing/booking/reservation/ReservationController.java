@@ -1,0 +1,43 @@
+package ro.ticketing.booking.reservation;
+
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import java.net.URI;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/reservations")
+class ReservationController {
+
+    private final ReservationService reservationService;
+
+    ReservationController(ReservationService reservationService) {
+        this.reservationService = reservationService;
+    }
+
+    /** @AuthenticationPrincipal Jwt = the already checked token; its "sub" is the user's id (set by platform). */
+    @PostMapping
+    ResponseEntity<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest request,
+            @AuthenticationPrincipal Jwt jwt, UriComponentsBuilder uriBuilder) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        Reservation reservation = reservationService.reserve(userId, request.eventId(), request.seatId());
+        URI location = uriBuilder.path("/api/reservations/{id}").buildAndExpand(reservation.getId()).toUri();
+        return ResponseEntity.created(location).body(ReservationResponse.from(reservation));
+    }
+
+    @GetMapping("/{id}")
+    ReservationResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return ReservationResponse.from(reservationService.getForUser(id, userId));
+    }
+}
