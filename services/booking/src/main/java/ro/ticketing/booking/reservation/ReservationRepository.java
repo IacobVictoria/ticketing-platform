@@ -19,15 +19,17 @@ interface ReservationRepository extends JpaRepository<Reservation, UUID> {
 
     /**
      * Only the owner sees a reservation; for anyone else it does not exist.
-     * "join fetch" loads the seats in the same query: the response needs them, and outside a transaction
-     * a lazy collection could not be loaded later (LazyInitializationException). Like Laravel's with('seats').
+     * "join fetch" loads the seats and the standing tickets in the same query: the response needs them, and
+     * outside a transaction a lazy collection could not be loaded later (LazyInitializationException).
+     * Like Laravel's with(['seats', 'standingTickets']).
      */
     @Query("""
             select r from Reservation r
             left join fetch r.seats
+            left join fetch r.standingTickets
             where r.id = :id and r.userId = :userId
             """)
-    Optional<Reservation> findWithSeats(@Param("id") UUID id, @Param("userId") UUID userId);
+    Optional<Reservation> findWithTickets(@Param("id") UUID id, @Param("userId") UUID userId);
 
     /** Reservations whose 10 minutes are over but are still marked RESERVED (the job's work list). */
     @Query("""

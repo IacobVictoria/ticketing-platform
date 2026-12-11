@@ -53,4 +53,23 @@ class PlatformClient {
                     "Cannot check the seat right now, try again");
         }
     }
+
+    /** Same error rules as getSeat, for a whole sector (used for standing sectors). */
+    EventSector getSector(UUID eventId, UUID sectorId) {
+        try {
+            return restClient.get()
+                    .uri("/api/events/{eventId}/sectors/{sectorId}", eventId, sectorId)
+                    .retrieve()
+                    .body(EventSector.class);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new BookingException(HttpStatus.NOT_FOUND, "SECTOR_NOT_FOUND",
+                    "Sector %s does not exist for event %s".formatted(sectorId, eventId));
+        } catch (HttpClientErrorException e) {
+            throw new BookingException(HttpStatus.UNPROCESSABLE_CONTENT, "SECTOR_NOT_ON_SALE",
+                    "Sector %s is not on sale for event %s".formatted(sectorId, eventId));
+        } catch (RestClientException e) {
+            throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE, "PLATFORM_UNAVAILABLE",
+                    "Cannot check the sector right now, try again");
+        }
+    }
 }

@@ -20,17 +20,20 @@ class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final ReservationSeatRepository reservationSeatRepository;
+    private final ReservationStandingTicketRepository standingTicketRepository;
     private final PlatformClient platformClient;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final Duration reservationTtl;
 
     ReservationService(ReservationRepository reservationRepository,
-            ReservationSeatRepository reservationSeatRepository, PlatformClient platformClient,
+            ReservationSeatRepository reservationSeatRepository,
+            ReservationStandingTicketRepository standingTicketRepository, PlatformClient platformClient,
             TransactionTemplate transactionTemplate, Clock clock,
             @Value("${app.reservation.ttl}") Duration reservationTtl) {
         this.reservationRepository = reservationRepository;
         this.reservationSeatRepository = reservationSeatRepository;
+        this.standingTicketRepository = standingTicketRepository;
         this.platformClient = platformClient;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
@@ -48,7 +51,7 @@ class ReservationService {
         List<EventSeat> seats = new ArrayList<>();
         for (UUID seatId : seatIds) {
             EventSeat seat = platformClient.getSeat(eventId, seatId);
-            checkOnSale(seat, now);
+            checkOnSale(seat.eventId(), seat.eventStatus(), seat.salesStartAt(), now);
             seats.add(seat);
         }
 
@@ -72,26 +75,58 @@ class ReservationService {
         }
     }
 
+    /**
+     * Holds "quantity" tickets in a standing sector (e.g. the pitch) for 10 minutes, without ever selling
+     * more than the sector's capacity. Same shape as reserve(): platform first, then one short transaction.
+     */
+    Reservation reserveStanding(UUID userId, UUID eventId, UUID sectorId, int quantity) {
+        // 1. ask platform: is it a standing sector, what is its capacity and price, is the event on sale?
+        Instant now = clock.instant();
+        EventSector sector = platformClient.getSector(eventId, sectorId);
+        checkOnSale(sector.eventId(), sector.eventStatus(), sector.salesStartAt(), now);
+        if (!"STANDING".equals(sector.kind())) {
+            throw new BookingException(HttpStatus.UNPROCESSABLE_CONTENT, "SECTOR_NOT_STANDING",
+                    "Sector %s has numbered seats; reserve its seats instead".formatted(sectorId));
+        }
+
+        Reservation reservation = new Reservation(eventId, userId, now.plus(reservationTtl));
+        reservation.addStandingTickets(sectorId, quantity, sector.price());
+
+        // 2. one transaction: give back the tickets of overdue reservations, take ours from the counter, save.
+        //    If there are not enough tickets left, the exception rolls everything back: nothing is reserved.
+        return transactionTemplate.execute(transaction -> {
+            List<UUID> overdue = standingTicketRepository.findOverdueReservationsHolding(eventId, sectorId, now);
+            expire(overdue, now);
+
+            standingTicketRepository.createCounterIfMissing(eventId, sectorId, sector.capacity(), now);
+            if (standingTicketRepository.takeTickets(eventId, sectorId, quantity, now) == 0) {
+                throw new BookingException(HttpStatus.CONFLICT, "SECTOR_SOLD_OUT",
+                        "Not enough tickets left in sector " + sector.sectorName());
+            }
+            return reservationRepository.saveAndFlush(reservation);
+        });
+    }
+
     Reservation getForUser(UUID reservationId, UUID userId) {
-        return reservationRepository.findWithSeats(reservationId, userId)
+        return reservationRepository.findWithTickets(reservationId, userId)
                 .orElseThrow(() -> new BookingException(HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND",
                         "Reservation not found: " + reservationId));
     }
 
     /**
-     * The owner gives up all the seats: they can be reserved by someone else right away.
+     * The owner gives up everything in the reservation: someone else can take it right away.
      * Only an active reservation can be cancelled; a PAID one needs a refund (comes with the payment service).
      */
     Reservation cancel(UUID reservationId, UUID userId) {
         // 1. 404 if it does not exist or belongs to someone else
         Reservation reservation = getForUser(reservationId, userId);
 
-        // 2. in one transaction: mark it CANCELLED (only if still active) and free its seats
+        // 2. in one transaction: mark it CANCELLED (only if still active) and free its seats and tickets
         Instant now = clock.instant();
         Integer cancelled = transactionTemplate.execute(transaction -> {
             int changed = reservationRepository.cancelIfActive(reservationId, now);
             if (changed == 1) {
-                reservationSeatRepository.releaseSeatsOf(List.of(reservationId), now);
+                release(List.of(reservationId), now);
             }
             return changed;
         });
@@ -112,30 +147,36 @@ class ReservationService {
         return reservationSeatRepository.findTakenSeatIds(eventId, clock.instant());
     }
 
-    /** Marks every RESERVED reservation whose time is up as EXPIRED and frees its seats. Returns how many. */
+    /** Marks every RESERVED reservation whose time is up as EXPIRED and frees what it held. Returns how many. */
     int expireOverdue() {
         Instant now = clock.instant();
         return transactionTemplate.execute(transaction -> expire(reservationRepository.findOverdueIds(now), now));
     }
 
-    /** Must run inside a transaction: the status change and the release of the seats go together. */
+    /** Must run inside a transaction: the status change and the release go together. */
     private int expire(List<UUID> reservationIds, Instant now) {
         if (reservationIds.isEmpty()) {
             return 0;
         }
         int expired = reservationRepository.markExpired(reservationIds, now);
-        reservationSeatRepository.releaseSeatsOf(reservationIds, now);
+        release(reservationIds, now);
         return expired;
     }
 
-    private static void checkOnSale(EventSeat seat, Instant now) {
-        if (!"PUBLISHED".equals(seat.eventStatus())) {
+    /** Frees the seats and gives the standing tickets back to their sectors. Must run inside a transaction. */
+    private void release(List<UUID> reservationIds, Instant now) {
+        reservationSeatRepository.releaseSeatsOf(reservationIds, now);
+        standingTicketRepository.releaseTicketsOf(reservationIds, now);
+    }
+
+    private static void checkOnSale(UUID eventId, String eventStatus, Instant salesStartAt, Instant now) {
+        if (!"PUBLISHED".equals(eventStatus)) {
             throw new BookingException(HttpStatus.UNPROCESSABLE_CONTENT, "EVENT_NOT_ON_SALE",
-                    "Event %s is not on sale".formatted(seat.eventId()));
+                    "Event %s is not on sale".formatted(eventId));
         }
-        if (now.isBefore(seat.salesStartAt())) {
+        if (now.isBefore(salesStartAt)) {
             throw new BookingException(HttpStatus.UNPROCESSABLE_CONTENT, "SALES_NOT_STARTED",
-                    "Ticket sales start at " + seat.salesStartAt());
+                    "Ticket sales start at " + salesStartAt);
         }
     }
 }

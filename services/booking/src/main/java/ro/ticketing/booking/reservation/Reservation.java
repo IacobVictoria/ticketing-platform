@@ -16,10 +16,15 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
-/** One or more seats held by one user for one event, all with the same 10-minute deadline. */
+/**
+ * What one user holds for one event, all with the same 10-minute deadline: either numbered seats,
+ * or a number of tickets in a standing sector.
+ */
 @Entity
 @Table(name = "reservations")
 class Reservation {
@@ -52,6 +57,13 @@ class Reservation {
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.PERSIST)
     private List<ReservationSeat> seats = new ArrayList<>();
 
+    /**
+     * Tickets in standing sectors. A Set, not a List: Hibernate cannot "join fetch" two Lists in one query
+     * (MultipleBagFetchException), and ReservationRepository.findWithTickets loads both collections at once.
+     */
+    @OneToMany(mappedBy = "reservation", cascade = CascadeType.PERSIST)
+    private Set<ReservationStandingTicket> standingTickets = new HashSet<>();
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -74,6 +86,11 @@ class Reservation {
     void addSeat(UUID seatId, BigDecimal price) {
         seats.add(new ReservationSeat(this, seatId, price));
         totalPrice = totalPrice.add(price);
+    }
+
+    void addStandingTickets(UUID sectorId, int quantity, BigDecimal unitPrice) {
+        standingTickets.add(new ReservationStandingTicket(this, sectorId, quantity, unitPrice));
+        totalPrice = totalPrice.add(unitPrice.multiply(BigDecimal.valueOf(quantity)));
     }
 
     /**
@@ -114,6 +131,10 @@ class Reservation {
 
     List<ReservationSeat> getSeats() {
         return seats;
+    }
+
+    Set<ReservationStandingTicket> getStandingTickets() {
+        return standingTickets;
     }
 
     Instant getCreatedAt() {

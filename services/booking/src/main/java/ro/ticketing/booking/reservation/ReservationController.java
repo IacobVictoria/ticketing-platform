@@ -38,6 +38,17 @@ class ReservationController {
         return ResponseEntity.created(location).body(ReservationResponse.from(reservation, clock.instant()));
     }
 
+    /** Tickets in a standing sector (no seat numbers): {eventId, sectorId, quantity}. */
+    @PostMapping("/standing")
+    ResponseEntity<ReservationResponse> createStanding(@Valid @RequestBody CreateStandingReservationRequest request,
+            @AuthenticationPrincipal Jwt jwt, UriComponentsBuilder uriBuilder) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        Reservation reservation = reservationService.reserveStanding(userId, request.eventId(), request.sectorId(),
+                request.quantity());
+        URI location = uriBuilder.path("/api/reservations/{id}").buildAndExpand(reservation.getId()).toUri();
+        return ResponseEntity.created(location).body(ReservationResponse.from(reservation, clock.instant()));
+    }
+
     @GetMapping("/{id}")
     ReservationResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
