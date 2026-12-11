@@ -63,6 +63,18 @@ class Reservation {
         this.status = ReservationStatus.RESERVED;
     }
 
+    /**
+     * The status as it really is at this moment. The background job marks overdue reservations as EXPIRED
+     * only every 30 seconds, so a RESERVED row whose time is up must already count as EXPIRED.
+     * Same rule as the SQL in ReservationRepository: expired when expires_at <= now.
+     */
+    ReservationStatus currentStatus(Instant now) {
+        if (status == ReservationStatus.RESERVED && !expiresAt.isAfter(now)) {
+            return ReservationStatus.EXPIRED;
+        }
+        return status;
+    }
+
     UUID getId() {
         return id;
     }

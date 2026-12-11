@@ -15,13 +15,14 @@ record ReservationResponse(
         Instant createdAt
 ) {
 
-    static ReservationResponse from(Reservation reservation) {
+    /** now: the status is computed for this moment (see Reservation.currentStatus). */
+    static ReservationResponse from(Reservation reservation, Instant now) {
         return new ReservationResponse(
                 reservation.getId(),
                 reservation.getEventId(),
                 reservation.getSeatId(),
                 reservation.getPrice(),
-                reservation.getStatus(),
+                reservation.currentStatus(now),
                 reservation.getExpiresAt(),
                 reservation.getCreatedAt());
     }

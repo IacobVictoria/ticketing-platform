@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
+import java.time.Clock;
 import java.util.UUID;
 
 @RestController
@@ -20,9 +21,11 @@ import java.util.UUID;
 class ReservationController {
 
     private final ReservationService reservationService;
+    private final Clock clock;
 
-    ReservationController(ReservationService reservationService) {
+    ReservationController(ReservationService reservationService, Clock clock) {
         this.reservationService = reservationService;
+        this.clock = clock;
     }
 
     /** @AuthenticationPrincipal Jwt = the already checked token; its "sub" is the user's id (set by platform). */
@@ -32,12 +35,12 @@ class ReservationController {
         UUID userId = UUID.fromString(jwt.getSubject());
         Reservation reservation = reservationService.reserve(userId, request.eventId(), request.seatId());
         URI location = uriBuilder.path("/api/reservations/{id}").buildAndExpand(reservation.getId()).toUri();
-        return ResponseEntity.created(location).body(ReservationResponse.from(reservation));
+        return ResponseEntity.created(location).body(ReservationResponse.from(reservation, clock.instant()));
     }
 
     @GetMapping("/{id}")
     ReservationResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        return ReservationResponse.from(reservationService.getForUser(id, userId));
+        return ReservationResponse.from(reservationService.getForUser(id, userId), clock.instant());
     }
 }

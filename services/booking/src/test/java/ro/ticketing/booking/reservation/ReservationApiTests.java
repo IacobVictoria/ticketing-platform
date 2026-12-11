@@ -102,6 +102,17 @@ class ReservationApiTests {
     }
 
     @Test
+    void overdueReservationIsShownAsExpiredRightAway() {
+        String id = idOf(reserve(ana));
+        moveExpiryToThePast(id);
+
+        // whether or not the job has run yet, the owner already sees EXPIRED
+        assertThat(mvc.get().with(user(ana)).uri("/api/reservations/{id}", id))
+                .hasStatusOk()
+                .bodyJson().extractingPath("$.status").isEqualTo("EXPIRED");
+    }
+
+    @Test
     void expiryJobExpiresOnlyOverdueReservations() {
         String overdue = idOf(reserve(ana));
         moveExpiryToThePast(overdue);
