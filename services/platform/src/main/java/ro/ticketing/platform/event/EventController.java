@@ -75,6 +75,12 @@ class EventController {
         return eventService.prices(id, isAdmin).stream().map(PriceResponse::from).toList();
     }
 
+    @GetMapping("/{id}/sectors/{sectorId}")
+    EventSectorResponse sector(@PathVariable UUID id, @PathVariable UUID sectorId, HttpServletRequest request) {
+        boolean isAdmin = request.isUserInRole("ADMIN");
+        return eventService.getSector(id, sectorId, isAdmin);
+    }
+
     @GetMapping("/{id}/seats/{seatId}")
     EventSeatResponse seat(@PathVariable UUID id, @PathVariable UUID seatId, HttpServletRequest request) {
         boolean isAdmin = request.isUserInRole("ADMIN");

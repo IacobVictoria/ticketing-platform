@@ -3,6 +3,7 @@ package ro.ticketing.platform.event;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.ticketing.platform.venue.SeatInfo;
+import ro.ticketing.platform.venue.SectorInfo;
 import ro.ticketing.platform.venue.VenueService;
 
 import java.math.BigDecimal;
@@ -105,6 +106,20 @@ class EventService {
     List<EventSectorPrice> prices(UUID eventId, boolean canSeeDrafts) {
         getVisible(eventId, canSeeDrafts);
         return priceRepository.findByEventId(eventId);
+    }
+
+    /** Used by the booking service before it sells tickets in a sector (mainly STANDING sectors). */
+    EventSectorResponse getSector(UUID eventId, UUID sectorId, boolean canSeeDrafts) {
+        Event event = getVisible(eventId, canSeeDrafts);
+        if (event.getVenueId() == null) {
+            throw new EventVenueMissingException(eventId);
+        }
+        SectorInfo sector = venueService.findSector(event.getVenueId(), sectorId);
+        EventSectorPrice price = priceRepository.findByEventIdAndSectorId(eventId, sectorId)
+                .orElseThrow(() -> new SectorNotPricedException(eventId, sectorId));
+
+        return new EventSectorResponse(event.getId(), event.getStatus(), event.getSalesStartAt(),
+                sector.sectorId(), sector.name(), sector.kind(), sector.capacity(), price.getPrice());
     }
 
     /** Used by the booking service before it reserves a seat. */

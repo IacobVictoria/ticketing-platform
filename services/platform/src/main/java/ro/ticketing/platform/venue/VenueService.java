@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * The public methods ({@link #requireExists}, {@link #requireSectorInVenue}, {@link #findSeat}) are the venue
+ * The public methods ({@link #requireExists}, {@link #requireSectorInVenue}, {@link #findSector}, {@link #findSeat}) are the venue
  * module's API for other modules (e.g. events). Everything else is used by {@link VenueController} inside this package.
  */
 @Service
@@ -44,6 +44,12 @@ public class VenueService {
     /** Fails with SECTOR_NOT_FOUND if the sector does not exist or belongs to another venue. */
     public void requireSectorInVenue(UUID venueId, UUID sectorId) {
         getSector(venueId, sectorId);
+    }
+
+    /** Fails with SECTOR_NOT_FOUND if the sector does not exist or belongs to another venue. */
+    public SectorInfo findSector(UUID venueId, UUID sectorId) {
+        Sector sector = getSector(venueId, sectorId);
+        return new SectorInfo(sector.getId(), sector.getName(), sector.getKind(), sector.getCapacity());
     }
 
     /** Fails with SEAT_NOT_FOUND if the seat does not exist or belongs to another venue. */

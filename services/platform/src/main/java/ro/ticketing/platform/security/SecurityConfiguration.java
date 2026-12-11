@@ -34,7 +34,7 @@ class SecurityConfiguration {
                                 "/api/auth/refresh", "/api/auth/logout", "/api/auth/verify-email",
                                 "/api/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*", "/api/events/*/prices",
-                                "/api/events/*/seats/*", "/api/venues/**").permitAll()
+                                "/api/events/*/sectors/*", "/api/events/*/seats/*", "/api/venues/**").permitAll()
                         // only admins create and change events and venues
                         .requestMatchers("/api/events/**", "/api/venues/**").hasRole("ADMIN")
                         // everything else: any logged-in user

@@ -169,6 +169,60 @@ class EventPriceApiTests {
     }
 
     @Test
+    void standingSectorLookupReturnsCapacityPriceAndSalesStart() {
+        setPrice(lawnId, "150");
+        mvc.post().with(ADMIN).uri("/api/events/{id}/publish", eventId).exchange();
+
+        // no token: this is what the booking service sees
+        MvcTestResult result = mvc.get().uri("/api/events/{id}/sectors/{sectorId}", eventId, lawnId).exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.eventStatus").isEqualTo("PUBLISHED");
+        assertThat(result).bodyJson().extractingPath("$.salesStartAt").isEqualTo("2026-01-01T00:00:00Z");
+        assertThat(result).bodyJson().extractingPath("$.sectorId").isEqualTo(lawnId);
+        assertThat(result).bodyJson().extractingPath("$.sectorName").isEqualTo("Gazon");
+        assertThat(result).bodyJson().extractingPath("$.kind").isEqualTo("STANDING");
+        assertThat(result).bodyJson().extractingPath("$.capacity").isEqualTo(1000);
+        assertThat(result).bodyJson().extractingPath("$.price").isEqualTo(150.0);
+    }
+
+    @Test
+    void seatedSectorLookupHasNoCapacity() {
+        setPrice(tribuneId, "250");
+        mvc.post().with(ADMIN).uri("/api/events/{id}/publish", eventId).exchange();
+
+        MvcTestResult result = mvc.get().uri("/api/events/{id}/sectors/{sectorId}", eventId, tribuneId).exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.kind").isEqualTo("SEATED");
+        assertThat(result).bodyJson().extractingPath("$.capacity").isNull();
+    }
+
+    @Test
+    void sectorWithoutPriceIsNotOnSale() {
+        mvc.post().with(ADMIN).uri("/api/events/{id}/publish", eventId).exchange();
+
+        assertThat(mvc.get().uri("/api/events/{id}/sectors/{sectorId}", eventId, lawnId))
+                .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+                .bodyJson().extractingPath("$.code").isEqualTo("SECTOR_NOT_ON_SALE");
+    }
+
+    @Test
+    void unknownSectorAndDraftEventReturn404() {
+        setPrice(lawnId, "150");
+
+        // the event is still a draft: visitors (and booking) do not see it
+        assertThat(mvc.get().uri("/api/events/{id}/sectors/{sectorId}", eventId, lawnId))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.code").isEqualTo("EVENT_NOT_FOUND");
+
+        mvc.post().with(ADMIN).uri("/api/events/{id}/publish", eventId).exchange();
+        assertThat(mvc.get().uri("/api/events/{id}/sectors/{sectorId}", eventId, UUID.randomUUID()))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.code").isEqualTo("SECTOR_NOT_FOUND");
+    }
+
+    @Test
     void onlyAdminsSetPrices() {
         assertThat(mvc.put().uri("/api/events/{id}/prices/{sectorId}", eventId, tribuneId)
                 .contentType(MediaType.APPLICATION_JSON)
