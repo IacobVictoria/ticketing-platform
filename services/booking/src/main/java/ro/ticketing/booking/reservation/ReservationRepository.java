@@ -41,4 +41,20 @@ interface ReservationRepository extends JpaRepository<Reservation, UUID> {
               and r.seatId = :seatId
             """)
     int expireOverdueForSeat(@Param("eventId") UUID eventId, @Param("seatId") UUID seatId, @Param("now") Instant now);
+
+    /**
+     * Cancels the reservation only if it is still active at this moment (RESERVED and not past its expiry).
+     * Check and change happen in ONE statement, so nothing can slip in between: if the job expires it
+     * (or, later, the payment marks it PAID) a millisecond earlier, this matches 0 rows instead of overwriting it.
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            update Reservation r
+            set r.status = ro.ticketing.booking.reservation.ReservationStatus.CANCELLED, r.updatedAt = :now
+            where r.id = :id
+              and r.status = ro.ticketing.booking.reservation.ReservationStatus.RESERVED
+              and r.expiresAt > :now
+            """)
+    int cancelIfActive(@Param("id") UUID id, @Param("now") Instant now);
 }

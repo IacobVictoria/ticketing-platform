@@ -65,6 +65,26 @@ class ReservationService {
                         "Reservation not found: " + reservationId));
     }
 
+    /**
+     * The owner gives up the seat: it can be reserved by someone else right away.
+     * Only an active reservation can be cancelled; a PAID one needs a refund (comes with the payment service).
+     */
+    Reservation cancel(UUID reservationId, UUID userId) {
+        // 1. 404 if it does not exist or belongs to someone else
+        Reservation reservation = getForUser(reservationId, userId);
+
+        // 2. change it only if it is still RESERVED and not past its expiry (one atomic UPDATE)
+        Instant now = clock.instant();
+        int cancelled = reservationRepository.cancelIfActive(reservationId, now);
+        if (cancelled == 0) {
+            throw new BookingException(HttpStatus.CONFLICT, "RESERVATION_NOT_CANCELLABLE",
+                    "Only an active reservation can be cancelled; this one is " + reservation.currentStatus(now));
+        }
+
+        // 3. read it again: the UPDATE changed the row in the database, not the object loaded at step 1
+        return getForUser(reservationId, userId);
+    }
+
     /** Marks every RESERVED row whose time is up as EXPIRED. Returns how many there were. */
     int expireOverdue() {
         return reservationRepository.expireAllOverdue(clock.instant());

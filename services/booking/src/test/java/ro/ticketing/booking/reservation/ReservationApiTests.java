@@ -126,6 +126,61 @@ class ReservationApiTests {
     }
 
     @Test
+    void cancellingFreesTheSeatImmediately() {
+        String id = idOf(reserve(ana));
+
+        assertThat(cancel(ana, id))
+                .hasStatusOk()
+                .bodyJson().extractingPath("$.status").isEqualTo("CANCELLED");
+        assertThat(statusOf(id)).isEqualTo("CANCELLED");
+        assertThat(reserve(bogdan)).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void onlyTheOwnerCanCancel() {
+        String id = idOf(reserve(ana));
+
+        assertThat(cancel(bogdan, id))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.code").isEqualTo("RESERVATION_NOT_FOUND");
+        assertThat(statusOf(id)).isEqualTo("RESERVED");
+    }
+
+    @Test
+    void cancellingTwiceIsRejected() {
+        String id = idOf(reserve(ana));
+        cancel(ana, id);
+
+        assertThat(cancel(ana, id))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("RESERVATION_NOT_CANCELLABLE");
+    }
+
+    @Test
+    void expiredReservationCannotBeCancelled() {
+        String id = idOf(reserve(ana));
+        moveExpiryToThePast(id);
+
+        assertThat(cancel(ana, id))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("RESERVATION_NOT_CANCELLABLE");
+    }
+
+    @Test
+    void paidReservationCannotBeCancelled() {
+        String id = idOf(reserve(ana));
+        // payment does not exist yet, so the test marks it PAID straight in the database
+        jdbcClient.sql("update reservations set status = 'PAID' where id = :id")
+                .param("id", UUID.fromString(id))
+                .update();
+
+        assertThat(cancel(ana, id))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("RESERVATION_NOT_CANCELLABLE");
+        assertThat(statusOf(id)).isEqualTo("PAID");
+    }
+
+    @Test
     void cannotReserveBeforeSalesStart() {
         platformAnswers("PUBLISHED", Instant.now().plus(Duration.ofHours(1)));
 
@@ -196,6 +251,10 @@ class ReservationApiTests {
                         {"eventId": "%s", "seatId": "%s"}
                         """.formatted(eventId, seatId))
                 .exchange();
+    }
+
+    private MvcTestResult cancel(UUID userId, String reservationId) {
+        return mvc.post().with(user(userId)).uri("/api/reservations/{id}/cancel", reservationId).exchange();
     }
 
     /** A fake, already checked JWT whose "sub" is this user id (what platform puts in real tokens). */

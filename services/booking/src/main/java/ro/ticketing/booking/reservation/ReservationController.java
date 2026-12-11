@@ -43,4 +43,11 @@ class ReservationController {
         UUID userId = UUID.fromString(jwt.getSubject());
         return ReservationResponse.from(reservationService.getForUser(id, userId), clock.instant());
     }
+
+    /** POST .../cancel (not DELETE): the reservation is not deleted, it stays in the history as CANCELLED. */
+    @PostMapping("/{id}/cancel")
+    ReservationResponse cancel(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return ReservationResponse.from(reservationService.cancel(id, userId), clock.instant());
+    }
 }
