@@ -104,6 +104,14 @@ class ReservationService {
         return getForUser(reservationId, userId);
     }
 
+    /**
+     * The ids of the taken seats of an event, for the seat map. Only ids: who took them stays private.
+     * An unknown event simply has no taken seats (no call to platform, so this stays cheap under load).
+     */
+    List<UUID> takenSeats(UUID eventId) {
+        return reservationSeatRepository.findTakenSeatIds(eventId, clock.instant());
+    }
+
     /** Marks every RESERVED reservation whose time is up as EXPIRED and frees its seats. Returns how many. */
     int expireOverdue() {
         Instant now = clock.instant();

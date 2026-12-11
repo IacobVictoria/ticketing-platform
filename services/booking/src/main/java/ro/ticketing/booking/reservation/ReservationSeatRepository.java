@@ -28,6 +28,20 @@ interface ReservationSeatRepository extends JpaRepository<ReservationSeat, UUID>
     List<UUID> findOverdueReservationsHolding(@Param("eventId") UUID eventId,
             @Param("seatIds") Collection<UUID> seatIds, @Param("now") Instant now);
 
+    /**
+     * The seats of this event that nobody else can reserve right now: paid, or reserved and still within
+     * their 10 minutes. A reservation whose time is up counts as free already, even before the job runs (A1).
+     * Fast even with many rows: it is served by the unique index (event_id, seat_id) WHERE released_at IS NULL.
+     */
+    @Query("""
+            select s.seatId from ReservationSeat s
+            where s.eventId = :eventId
+              and s.releasedAt is null
+              and (s.reservation.status = ro.ticketing.booking.reservation.ReservationStatus.PAID
+                   or s.reservation.expiresAt > :now)
+            """)
+    List<UUID> findTakenSeatIds(@Param("eventId") UUID eventId, @Param("now") Instant now);
+
     /** Frees ALL seats of these reservations at once: from now on, others can reserve them. */
     @Modifying
     @Query("""
