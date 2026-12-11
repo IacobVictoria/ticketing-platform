@@ -41,8 +41,20 @@ class ReservationTests {
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.RESERVED);
     }
 
+    @Test
+    void totalPriceIsTheSumOfTheSeats() {
+        Reservation reservation = new Reservation(UUID.randomUUID(), UUID.randomUUID(), EXPIRES_AT);
+
+        reservation.addSeat(UUID.randomUUID(), new BigDecimal("250.00"));
+        reservation.addSeat(UUID.randomUUID(), new BigDecimal("150.50"));
+
+        assertThat(reservation.getTotalPrice()).isEqualByComparingTo("400.50");
+        assertThat(reservation.getSeats()).hasSize(2);
+    }
+
     private static Reservation reservationExpiringAt(Instant expiresAt) {
-        return new Reservation(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                new BigDecimal("250.00"), expiresAt);
+        Reservation reservation = new Reservation(UUID.randomUUID(), UUID.randomUUID(), expiresAt);
+        reservation.addSeat(UUID.randomUUID(), new BigDecimal("250.00"));
+        return reservation;
     }
 }

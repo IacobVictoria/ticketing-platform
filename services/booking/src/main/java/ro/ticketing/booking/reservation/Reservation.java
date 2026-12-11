@@ -1,5 +1,6 @@
 package ro.ticketing.booking.reservation;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -7,14 +8,18 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+/** One or more seats held by one user for one event, all with the same 10-minute deadline. */
 @Entity
 @Table(name = "reservations")
 class Reservation {
@@ -27,13 +32,11 @@ class Reservation {
     private UUID eventId;
 
     @Column(nullable = false)
-    private UUID seatId;
-
-    @Column(nullable = false)
     private UUID userId;
 
+    /** Sum of the seat prices: what the user will pay. */
     @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal price;
+    private BigDecimal totalPrice = BigDecimal.ZERO;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -41,6 +44,13 @@ class Reservation {
 
     @Column(nullable = false)
     private Instant expiresAt;
+
+    /**
+     * cascade = PERSIST: saving the reservation also inserts its seats, in the same transaction.
+     * Like Laravel's $reservation->seats()->createMany(...), but done by Hibernate on save.
+     */
+    @OneToMany(mappedBy = "reservation", cascade = CascadeType.PERSIST)
+    private List<ReservationSeat> seats = new ArrayList<>();
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -53,14 +63,17 @@ class Reservation {
     protected Reservation() {
     }
 
-    /** A new reservation always starts as RESERVED and holds the seat until expiresAt. */
-    Reservation(UUID eventId, UUID seatId, UUID userId, BigDecimal price, Instant expiresAt) {
+    /** A new reservation always starts as RESERVED; seats are added with addSeat before saving. */
+    Reservation(UUID eventId, UUID userId, Instant expiresAt) {
         this.eventId = eventId;
-        this.seatId = seatId;
         this.userId = userId;
-        this.price = price;
         this.expiresAt = expiresAt;
         this.status = ReservationStatus.RESERVED;
+    }
+
+    void addSeat(UUID seatId, BigDecimal price) {
+        seats.add(new ReservationSeat(this, seatId, price));
+        totalPrice = totalPrice.add(price);
     }
 
     /**
@@ -83,16 +96,12 @@ class Reservation {
         return eventId;
     }
 
-    UUID getSeatId() {
-        return seatId;
-    }
-
     UUID getUserId() {
         return userId;
     }
 
-    BigDecimal getPrice() {
-        return price;
+    BigDecimal getTotalPrice() {
+        return totalPrice;
     }
 
     ReservationStatus getStatus() {
@@ -101,6 +110,10 @@ class Reservation {
 
     Instant getExpiresAt() {
         return expiresAt;
+    }
+
+    List<ReservationSeat> getSeats() {
+        return seats;
     }
 
     Instant getCreatedAt() {

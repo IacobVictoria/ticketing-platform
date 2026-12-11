@@ -33,7 +33,7 @@ class ReservationController {
     ResponseEntity<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest request,
             @AuthenticationPrincipal Jwt jwt, UriComponentsBuilder uriBuilder) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        Reservation reservation = reservationService.reserve(userId, request.eventId(), request.seatId());
+        Reservation reservation = reservationService.reserve(userId, request.eventId(), request.seatIds());
         URI location = uriBuilder.path("/api/reservations/{id}").buildAndExpand(reservation.getId()).toUri();
         return ResponseEntity.created(location).body(ReservationResponse.from(reservation, clock.instant()));
     }
