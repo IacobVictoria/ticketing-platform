@@ -15,6 +15,12 @@ spring:
     # errors (validation, malformed JSON...) answer with the same ProblemDetail JSON as our own errors
     problemdetails:
       enabled: true
+  cache:
+    # PlatformClient's answers about seats and sectors, kept in memory so platform is not asked
+    # thousands of times a minute about the same seats. 30s: a cancelled event stops selling at most 30s later.
+    cache-names: event-seats, event-sectors
+    caffeine:
+      spec: maximumSize=200000,expireAfterWrite=30s
 app:
   # booking asks platform about seats and prices (REST); it never reads platform's database
   platform-url: ${PLATFORM_URL:http://localhost:8081}

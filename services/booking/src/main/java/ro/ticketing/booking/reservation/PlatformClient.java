@@ -1,6 +1,7 @@
 package ro.ticketing.booking.reservation;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,12 @@ class PlatformClient {
                 .build();
     }
 
+    /**
+     * @Cacheable: the first call for (eventId, seatId) asks platform; the next ones, for 30 seconds, get the
+     * same answer from memory (Laravel: Cache::remember("...", 30, fn () => Http::get(...))).
+     * Errors are not cached: a 404 or a platform that is down is asked again next time.
+     */
+    @Cacheable("event-seats")
     EventSeat getSeat(UUID eventId, UUID seatId) {
         try {
             return restClient.get()
@@ -54,7 +61,8 @@ class PlatformClient {
         }
     }
 
-    /** Same error rules as getSeat, for a whole sector (used for standing sectors). */
+    /** Same error rules and the same 30-second cache as getSeat, for a whole sector (used for standing sectors). */
+    @Cacheable("event-sectors")
     EventSector getSector(UUID eventId, UUID sectorId) {
         try {
             return restClient.get()
