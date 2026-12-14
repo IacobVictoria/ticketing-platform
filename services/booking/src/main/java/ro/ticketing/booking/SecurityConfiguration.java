@@ -33,7 +33,7 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error", "/actuator/health").permitAll()
                         // the seat map is public, like the event page in platform (only seat ids, no users)
-                        .requestMatchers(HttpMethod.GET, "/api/taken-seats").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/taken-seats", "/api/taken-standing-tickets").permitAll()
                         // reserving a seat always needs a logged-in user
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> { }))

@@ -13,6 +13,11 @@ export const routes: Routes = [
     loadComponent: () => import('./events/event-details').then((m) => m.EventDetails),
   },
   {
+    path: 'reservations/:id',
+    title: 'Rezervarea ta',
+    loadComponent: () => import('./reservations/reservation-page').then((m) => m.ReservationPage),
+  },
+  {
     path: 'login',
     title: 'Autentificare',
     loadComponent: () => import('./auth/login').then((m) => m.Login),

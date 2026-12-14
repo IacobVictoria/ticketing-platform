@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -47,6 +47,9 @@ import { ResendVerification } from './resend-verification';
   `,
 })
 export class Login {
+  /** ?returnUrl=/events/123 : where to go after logging in (e.g. back to the tickets). */
+  readonly returnUrl = input<string>();
+
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -62,13 +65,22 @@ export class Login {
     { submission: { action: () => this.logIn() } },
   );
 
+  /**
+   * Only paths inside this app ("/events/1"). "//evil.com" or "https://..." would send the user to another
+   * site right after they typed their password (an open redirect), so those go to the home page instead.
+   */
+  private safeReturnUrl(): string {
+    const url = this.returnUrl();
+    return url && url.startsWith('/') && !url.startsWith('//') ? url : '/';
+  }
+
   private async logIn(): Promise<void> {
     this.error.set(null);
     this.notVerified.set(false);
     try {
       const { email, password } = this.model();
       await firstValueFrom(this.auth.login(email, password));
-      await this.router.navigateByUrl('/');
+      await this.router.navigateByUrl(this.safeReturnUrl());
     } catch (error) {
       switch (errorCode(error)) {
         case 'EMAIL_NOT_VERIFIED':

@@ -147,6 +147,11 @@ class ReservationService {
         return reservationSeatRepository.findTakenSeatIds(eventId, clock.instant());
     }
 
+    /** Taken tickets per standing sector, for "X tickets left". Sectors where nobody bought anything are missing. */
+    List<TakenStandingTickets> takenStandingTickets(UUID eventId) {
+        return standingTicketRepository.countTakenTickets(eventId, clock.instant());
+    }
+
     /** Marks every RESERVED reservation whose time is up as EXPIRED and frees what it held. Returns how many. */
     int expireOverdue() {
         Instant now = clock.instant();

@@ -172,6 +172,26 @@ class StandingReservationApiTests {
                 .bodyJson().extractingPath("$.standingTickets[0].quantity").isEqualTo(2);
     }
 
+    @Test
+    void takenStandingTicketsArePublicAndSkipOverdueOnes() {
+        platformSays("STANDING", 100);
+        reserve(ana, 3);
+        String overdue = idOf(reserve(bogdan, 4));
+        moveExpiryToThePast(overdue);
+
+        // no login; Bogdan's 4 tickets are past their 10 minutes, so only Ana's 3 count
+        assertThat(mvc.get().uri("/api/taken-standing-tickets").param("eventId", eventId.toString()))
+                .hasStatusOk()
+                .bodyJson().extractingPath("$[0].taken").isEqualTo(3);
+    }
+
+    @Test
+    void eventWithoutStandingReservationsHasNoTakenTickets() {
+        assertThat(mvc.get().uri("/api/taken-standing-tickets").param("eventId", eventId.toString()))
+                .hasStatusOk()
+                .bodyJson().extractingPath("$").asArray().isEmpty();
+    }
+
     private void platformSays(String kind, Integer capacity) {
         when(platformClient.getSector(any(), any())).thenReturn(new EventSector(eventId, "PUBLISHED",
                 Instant.now().minus(Duration.ofDays(1)), lawn, "Gazon", kind, capacity, new BigDecimal("150.00")));

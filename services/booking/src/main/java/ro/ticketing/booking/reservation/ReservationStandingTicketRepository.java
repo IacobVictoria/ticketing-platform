@@ -29,6 +29,22 @@ interface ReservationStandingTicketRepository extends JpaRepository<ReservationS
             @Param("now") Instant now);
 
     /**
+     * How many tickets each standing sector of the event has taken right now: paid, or reserved and still
+     * within their 10 minutes. Same rule as the taken seats (A4): an overdue reservation already counts as free.
+     * Computed from the tickets, not from the counter, which still includes overdue tickets until they are given back.
+     */
+    @Query("""
+            select new ro.ticketing.booking.reservation.TakenStandingTickets(t.sectorId, sum(t.quantity))
+            from ReservationStandingTicket t
+            where t.eventId = :eventId
+              and t.releasedAt is null
+              and (t.reservation.status = ro.ticketing.booking.reservation.ReservationStatus.PAID
+                   or t.reservation.expiresAt > :now)
+            group by t.sectorId
+            """)
+    List<TakenStandingTickets> countTakenTickets(@Param("eventId") UUID eventId, @Param("now") Instant now);
+
+    /**
      * Creates the counter of the sector the first time someone reserves there.
      * ON CONFLICT DO NOTHING: if it already exists (or another request creates it at the same moment), nothing happens.
      */

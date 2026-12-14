@@ -2,12 +2,13 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { TicketShop } from '../tickets/ticket-shop';
 import { EventSummary, VenueDetails } from './event.model';
 
-/** /events/:id — the event, its venue and the venue's sectors. */
+/** /events/:id — the event, its venue, the venue's sectors and, once sales start, the tickets. */
 @Component({
   selector: 'app-event-details',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, TicketShop],
   template: `
     <p><a class="link" routerLink="/">← Toate evenimentele</a></p>
 
@@ -63,7 +64,15 @@ import { EventSummary, VenueDetails } from './event.model';
         }
       }
 
-      <p class="mt-6 rounded bg-gray-100 p-3">Vânzarea biletelor va fi disponibilă în curând.</p>
+      @if (current.status === 'PUBLISHED') {
+        @if (!salesStarted()) {
+          <p class="mt-6 rounded bg-gray-100 p-3">
+            Vânzarea biletelor începe {{ current.salesStartAt | date: 'EEEE, d MMMM y, HH:mm' }}.
+          </p>
+        } @else if (venue.value(); as place) {
+          <app-ticket-shop [event]="current" [venue]="place" />
+        }
+      }
     }
   `,
 })
@@ -76,6 +85,12 @@ export class EventDetails {
   protected readonly venue = httpResource<VenueDetails>(() => {
     const venueId = this.event.value()?.venueId;
     return venueId ? `/api/venues/${venueId}` : undefined;
+  });
+
+  /** Checked when the event loads; a page opened before the start shows the shop after a reload. */
+  protected readonly salesStarted = computed(() => {
+    const salesStartAt = this.event.value()?.salesStartAt;
+    return salesStartAt !== undefined && Date.parse(salesStartAt) <= Date.now();
   });
 
   protected readonly notFound = computed(() => {
