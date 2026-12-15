@@ -1,4 +1,4 @@
-package ro.ticketing.booking.reservation;
+package ro.ticketing.booking.platform;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,7 +8,7 @@ import java.util.UUID;
  * What platform answers to GET /api/events/{eventId}/sectors/{sectorId} (EventSectorResponse over there).
  * kind is "SEATED" or "STANDING"; capacity is set only for STANDING sectors.
  */
-record EventSector(
+public record EventSector(
         UUID eventId,
         String eventStatus,
         Instant salesStartAt,

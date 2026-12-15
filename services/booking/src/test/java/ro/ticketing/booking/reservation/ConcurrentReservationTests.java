@@ -8,6 +8,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import ro.ticketing.booking.BookingException;
+import ro.ticketing.booking.platform.EventSeat;
+import ro.ticketing.booking.platform.EventSector;
+import ro.ticketing.booking.platform.PlatformClient;
 import ro.ticketing.booking.TestcontainersConfiguration;
 
 import java.math.BigDecimal;
@@ -27,7 +30,8 @@ import static org.mockito.Mockito.when;
 
 /** The anti-double-booking guarantee: many users click the same seats at the same moment. */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+// the queue is switched off: these tests check the reservations alone (the queue has QueueApiTests)
+@SpringBootTest(properties = "app.queue.enabled=false")
 class ConcurrentReservationTests {
 
     static final int USERS = 20;

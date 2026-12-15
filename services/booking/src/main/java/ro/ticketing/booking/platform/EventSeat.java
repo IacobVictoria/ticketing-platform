@@ -1,11 +1,11 @@
-package ro.ticketing.booking.reservation;
+package ro.ticketing.booking.platform;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
 /** What platform answers to GET /api/events/{eventId}/seats/{seatId} (EventSeatResponse over there). */
-record EventSeat(
+public record EventSeat(
         UUID eventId,
         String eventStatus,
         Instant salesStartAt,

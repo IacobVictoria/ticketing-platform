@@ -14,6 +14,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import ro.ticketing.booking.TestcontainersConfiguration;
+import ro.ticketing.booking.platform.EventSeat;
+import ro.ticketing.booking.platform.PlatformClient;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +32,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 /** GET /api/taken-seats: what the seat map shows as taken. */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+// the queue is switched off: these tests check the reservations alone (the queue has QueueApiTests)
+@SpringBootTest(properties = "app.queue.enabled=false")
 @AutoConfigureMockMvc
 class TakenSeatsApiTests {
 

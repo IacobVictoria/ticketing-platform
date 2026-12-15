@@ -6,6 +6,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import ro.ticketing.booking.BookingException;
+import ro.ticketing.booking.platform.EventSeat;
+import ro.ticketing.booking.platform.EventSector;
+import ro.ticketing.booking.platform.PlatformClient;
+import ro.ticketing.booking.queue.QueueService;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -22,6 +26,7 @@ class ReservationService {
     private final ReservationSeatRepository reservationSeatRepository;
     private final ReservationStandingTicketRepository standingTicketRepository;
     private final PlatformClient platformClient;
+    private final QueueService queueService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final Duration reservationTtl;
@@ -29,12 +34,13 @@ class ReservationService {
     ReservationService(ReservationRepository reservationRepository,
             ReservationSeatRepository reservationSeatRepository,
             ReservationStandingTicketRepository standingTicketRepository, PlatformClient platformClient,
-            TransactionTemplate transactionTemplate, Clock clock,
+            QueueService queueService, TransactionTemplate transactionTemplate, Clock clock,
             @Value("${app.reservation.ttl}") Duration reservationTtl) {
         this.reservationRepository = reservationRepository;
         this.reservationSeatRepository = reservationSeatRepository;
         this.standingTicketRepository = standingTicketRepository;
         this.platformClient = platformClient;
+        this.queueService = queueService;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.reservationTtl = reservationTtl;
@@ -46,6 +52,9 @@ class ReservationService {
      * Only the database part runs in a transaction, with transactionTemplate.execute(...) (= DB::transaction).
      */
     Reservation reserve(UUID userId, UUID eventId, Set<UUID> seatIds) {
+        // 0. only users let in by the virtual queue may reserve (checked first: it is the cheapest check)
+        queueService.checkAdmitted(userId, eventId);
+
         // 1. ask platform about every seat: does it exist, what does it cost, is the event on sale?
         Instant now = clock.instant();
         List<EventSeat> seats = new ArrayList<>();
@@ -80,6 +89,9 @@ class ReservationService {
      * more than the sector's capacity. Same shape as reserve(): platform first, then one short transaction.
      */
     Reservation reserveStanding(UUID userId, UUID eventId, UUID sectorId, int quantity) {
+        // 0. same rule as for seats: the queue decides who may buy
+        queueService.checkAdmitted(userId, eventId);
+
         // 1. ask platform: is it a standing sector, what is its capacity and price, is the event on sale?
         Instant now = clock.instant();
         EventSector sector = platformClient.getSector(eventId, sectorId);

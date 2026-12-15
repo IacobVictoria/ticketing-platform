@@ -18,7 +18,7 @@ spring:
   cache:
     # PlatformClient's answers about seats and sectors, kept in memory so platform is not asked
     # thousands of times a minute about the same seats. 30s: a cancelled event stops selling at most 30s later.
-    cache-names: event-seats, event-sectors
+    cache-names: event-seats, event-sectors, events
     caffeine:
       spec: maximumSize=200000,expireAfterWrite=30s
 app:
@@ -33,3 +33,11 @@ app:
     ttl: 10m
     # how often the background job marks overdue reservations as EXPIRED
     expiry-check-interval: 30s
+  queue:
+    # false = no queue: any logged-in user can reserve right away (the baseline in the k6 comparison)
+    enabled: true
+    # after salesStartAt, every admit-interval the next admit-per-run users are let in (here 600 per minute)
+    admit-per-run: 100
+    admit-interval: 10s
+    # how long an admitted user may start reservations; after that the turn is lost
+    admission-ttl: 15m

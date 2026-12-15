@@ -16,6 +16,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import ro.ticketing.booking.BookingException;
+import ro.ticketing.booking.platform.EventSeat;
+import ro.ticketing.booking.platform.PlatformClient;
 import ro.ticketing.booking.TestcontainersConfiguration;
 
 import java.math.BigDecimal;
@@ -32,7 +34,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+// the queue is switched off: these tests check the reservations alone (the queue has QueueApiTests)
+@SpringBootTest(properties = "app.queue.enabled=false")
 @AutoConfigureMockMvc
 class ReservationApiTests {
 
