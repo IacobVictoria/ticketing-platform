@@ -29,6 +29,9 @@ class EventQueue {
     @Column(nullable = false)
     private long admittedUpTo;
 
+    /** LOTTERY: when the places were drawn; null before the draw. */
+    private Instant drawnAt;
+
     protected EventQueue() {
     }
 
@@ -42,5 +45,9 @@ class EventQueue {
 
     long getAdmittedUpTo() {
         return admittedUpTo;
+    }
+
+    Instant getDrawnAt() {
+        return drawnAt;
     }
 }

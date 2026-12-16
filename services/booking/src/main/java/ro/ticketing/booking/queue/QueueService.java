@@ -15,9 +15,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * The FIFO virtual queue in front of the reservations (B1).
+ * The virtual queue in front of the reservations: FIFO (B1) or lottery (B2), chosen with app.queue.strategy.
  * 1. join: the user gets the next number of the event's queue (before or after the sale opens);
  * 2. admitNext (a job, every few seconds): after salesStartAt, the next batch of numbers is let in;
+ *    with LOTTERY, the first run after salesStartAt first draws random places for everyone already waiting;
  * 3. checkAdmitted: called before every reservation; only admitted users get through.
  */
 @Service
@@ -29,12 +30,14 @@ public class QueueService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final boolean enabled;
+    private final QueueStrategy strategy;
     private final int admitPerRun;
     private final Duration admissionTtl;
 
     QueueService(EventQueueRepository queueRepository, QueueEntryRepository entryRepository,
             PlatformClient platformClient, TransactionTemplate transactionTemplate, Clock clock,
             @Value("${app.queue.enabled}") boolean enabled,
+            @Value("${app.queue.strategy}") QueueStrategy strategy,
             @Value("${app.queue.admit-per-run}") int admitPerRun,
             @Value("${app.queue.admission-ttl}") Duration admissionTtl) {
         this.queueRepository = queueRepository;
@@ -43,6 +46,7 @@ public class QueueService {
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.enabled = enabled;
+        this.strategy = strategy;
         this.admitPerRun = admitPerRun;
         this.admissionTtl = admissionTtl;
     }
@@ -50,6 +54,7 @@ public class QueueService {
     /**
      * Puts the user at the end of the event's queue. Joining again (a second click, a page reload)
      * keeps the first place: in a FIFO queue, the place is the whole point.
+     * With LOTTERY, the number given before the sale opens is temporary: the draw replaces it.
      */
     QueueStatusResponse join(UUID userId, UUID eventId) {
         if (entryRepository.findByEventIdAndUserId(eventId, userId).isPresent()) {
@@ -82,11 +87,16 @@ public class QueueService {
         QueueEntry entry = entryRepository.findByEventIdAndUserId(eventId, userId)
                 .orElseThrow(() -> new BookingException(HttpStatus.NOT_FOUND, "NOT_IN_QUEUE",
                         "You are not in the queue of event " + eventId));
-        long admittedUpTo = queueRepository.findById(eventId).map(EventQueue::getAdmittedUpTo).orElse(0L);
+        EventQueue queue = queueRepository.findById(eventId).orElseThrow();
+
+        // lottery before the draw: the arrival number means nothing yet, so it is not shown
+        if (strategy == QueueStrategy.LOTTERY && queue.getDrawnAt() == null) {
+            return new QueueStatusResponse(eventId, null, null, QueueStatus.WAITING_FOR_DRAW, null);
+        }
 
         Instant now = clock.instant();
         QueueStatus status = entry.statusAt(now, admissionTtl);
-        long ahead = status == QueueStatus.WAITING ? Math.max(entry.getPosition() - admittedUpTo - 1, 0) : 0;
+        long ahead = status == QueueStatus.WAITING ? Math.max(entry.getPosition() - queue.getAdmittedUpTo() - 1, 0) : 0;
         return new QueueStatusResponse(eventId, entry.getPosition(), ahead, status,
                 entry.admissionExpiresAt(admissionTtl));
     }
@@ -99,6 +109,9 @@ public class QueueService {
         Instant now = clock.instant();
         int admitted = 0;
         for (EventQueue queue : queueRepository.findReadyToAdmit(now)) {
+            if (strategy == QueueStrategy.LOTTERY && queue.getDrawnAt() == null) {
+                draw(queue.getEventId(), now);
+            }
             long from = queue.getAdmittedUpTo();
             long to = Math.min(from + admitPerRun, queue.getLastPosition());
             admitted += transactionTemplate.execute(transaction -> {
@@ -109,6 +122,22 @@ public class QueueService {
             });
         }
         return admitted;
+    }
+
+    /**
+     * LOTTERY: gives everyone who joined so far a random place 1..N, once per queue. All three steps in one
+     * transaction: if anything fails, nobody's place changes. Nobody is admitted before the draw (admitted_up_to
+     * is still 0), so no admitted user loses the place.
+     */
+    private void draw(UUID eventId, Instant now) {
+        transactionTemplate.executeWithoutResult(transaction -> {
+            Long drawnUpTo = queueRepository.markDrawn(eventId, now);
+            if (drawnUpTo == null) {
+                return;   // another booking instance made the draw a moment ago
+            }
+            entryRepository.setAsideForDraw(eventId, drawnUpTo);
+            entryRepository.drawPlaces(eventId, now);
+        });
     }
 
     /**

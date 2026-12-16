@@ -36,6 +36,8 @@ app:
   queue:
     # false = no queue: any logged-in user can reserve right away (the baseline in the k6 comparison)
     enabled: true
+    # FIFO = first come, first served; LOTTERY = everyone who joined before the sale gets a random place
+    strategy: FIFO
     # after salesStartAt, every admit-interval the next admit-per-run users are let in (here 600 per minute)
     admit-per-run: 100
     admit-interval: 10s
