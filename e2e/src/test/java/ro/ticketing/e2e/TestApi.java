@@ -60,6 +60,16 @@ class TestApi {
 
     /** Creates a venue (one standing + one seated sector) and an event there. Returns the event id. */
     static String createEvent(APIRequestContext request, String eventName, boolean publish) {
+        // sale already open, both sectors priced: Gazon 150, Tribuna 1 250
+        return createEvent(request, eventName, publish, Instant.now(), 250);
+    }
+
+    /**
+     * Same, with a chosen sales start and seated price.
+     * seatedPrice = null: "Tribuna 1" gets no price, so it is not on sale (only "Gazon" is).
+     */
+    static String createEvent(APIRequestContext request, String eventName, boolean publish,
+            Instant salesStartAt, Integer seatedPrice) {
         String token = adminToken(request);
 
         String venueId = idFrom(request.post("/api/venues", asAdmin(token)
@@ -73,13 +83,14 @@ class TestApi {
                 .setData(Map.of("rowLabel", "A", "seats", 20))));
 
         String startsAt = Instant.now().plus(30, ChronoUnit.DAYS).toString();
-        String salesStartAt = Instant.now().toString();
         String eventId = idFrom(request.post("/api/events", asAdmin(token)
                 .setData(Map.of("name", eventName, "description", "Creat de testele E2E",
-                        "startsAt", startsAt, "salesStartAt", salesStartAt, "venueId", venueId))));
+                        "startsAt", startsAt, "salesStartAt", salesStartAt.toString(), "venueId", venueId))));
 
         setPrice(request, token, eventId, standingId, 150);
-        setPrice(request, token, eventId, seatedId, 250);
+        if (seatedPrice != null) {
+            setPrice(request, token, eventId, seatedId, seatedPrice);
+        }
 
         if (publish) {
             APIResponse published = request.post("/api/events/" + eventId + "/publish", asAdmin(token));
