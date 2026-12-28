@@ -60,18 +60,15 @@ interface EventQueueRepository extends JpaRepository<EventQueue, UUID> {
             @Param("now") Instant now);
 
     /**
-     * LOTTERY, step 1 of the draw: marks the queue as drawn and returns its last_position, or null if it was
-     * already drawn (by another booking instance). The UPDATE also locks the queue's row until the transaction ends,
-     * so users who join meanwhile wait and then get numbers after the drawn ones.
+     * LOTTERY, step 1 of the draw: marks the queue as drawn. Returns 0 if it was already drawn (by another booking
+     * instance). The UPDATE also locks the queue's row until the transaction ends, so users who join meanwhile
+     * wait and then get numbers after the drawn ones.
      */
+    @Modifying
     @Query(nativeQuery = true, value = """
-            WITH drawn AS (
-                UPDATE event_queues
-                SET drawn_at = :now, updated_at = :now
-                WHERE event_id = :eventId AND drawn_at IS NULL
-                RETURNING last_position
-            )
-            SELECT last_position FROM drawn
+            UPDATE event_queues
+            SET drawn_at = :now, updated_at = :now
+            WHERE event_id = :eventId AND drawn_at IS NULL
             """)
-    Long markDrawn(@Param("eventId") UUID eventId, @Param("now") Instant now);
+    int markDrawn(@Param("eventId") UUID eventId, @Param("now") Instant now);
 }

@@ -39,6 +39,10 @@ class EventQueue {
         return eventId;
     }
 
+    Instant getSalesStartAt() {
+        return salesStartAt;
+    }
+
     long getLastPosition() {
         return lastPosition;
     }

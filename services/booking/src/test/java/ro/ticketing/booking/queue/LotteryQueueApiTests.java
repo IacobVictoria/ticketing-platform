@@ -136,6 +136,33 @@ class LotteryQueueApiTests {
         assertThat(join(later)).bodyJson().extractingPath("$.position").isEqualTo(7);
     }
 
+    /**
+     * The job runs every few seconds, so the draw can come a little after the sale opened. Who joins in that gap
+     * is not in the draw: arriving after the start means FIFO, behind everyone from the waiting room.
+     */
+    @Test
+    void usersWhoJoinAfterTheSaleOpensButBeforeTheDrawAreNotInIt() {
+        List<UUID> early = joinMany(5);
+        openTheSale();
+
+        UUID afterTheStart = UUID.randomUUID();
+        MvcTestResult joined = join(afterTheStart);
+        // not waiting for the draw: the number is already the final one, behind the 5 from the waiting room
+        assertThat(joined).bodyJson().extractingPath("$.status").isEqualTo("WAITING");
+        assertThat(joined).bodyJson().extractingPath("$.position").isEqualTo(6);
+        assertThat(joined).bodyJson().extractingPath("$.ahead").isEqualTo(5);
+
+        queueService.admitNext();
+
+        Map<UUID, Long> positions = positionsByUser();
+        assertThat(positions.get(afterTheStart)).isEqualTo(6);
+        List<Long> earlyPositions = new ArrayList<>();
+        for (UUID user : early) {
+            earlyPositions.add(positions.get(user));
+        }
+        assertThat(earlyPositions).containsExactlyInAnyOrderElementsOf(oneTo(5));
+    }
+
     @Test
     void nobodyCanReserveWhileWaitingForTheDraw() {
         UUID ana = UUID.randomUUID();
@@ -160,9 +187,17 @@ class LotteryQueueApiTests {
         return users;
     }
 
-    /** The sale opened a second ago (instead of waiting an hour). */
+    /**
+     * The sale opens now (instead of in an hour): right after the last user who has joined so far.
+     * Taken from the users' own created_at, so the test does not depend on the database's clock matching Java's.
+     */
     private void openTheSale() {
-        jdbcClient.sql("update event_queues set sales_start_at = now() - interval '1 second' where event_id = :eventId")
+        jdbcClient.sql("""
+                        update event_queues
+                        set sales_start_at = (select max(created_at) + interval '1 millisecond'
+                                              from queue_entries where event_id = :eventId)
+                        where event_id = :eventId
+                        """)
                 .param("eventId", eventId)
                 .update();
     }

@@ -26,6 +26,17 @@ interface QueueEntryRepository extends JpaRepository<QueueEntry, UUID> {
             @Param("now") Instant now);
 
     /**
+     * LOTTERY: the last arrival number given before the sale opened (0 if nobody came early).
+     * Arrival numbers grow with the arrival time, so the users who came before the sale are exactly 1..this number;
+     * those who came later (even if before the draw) keep their numbers after them, in arrival order.
+     */
+    @Query("""
+            select coalesce(max(e.position), 0) from QueueEntry e
+            where e.eventId = :eventId and e.createdAt < :salesStartAt
+            """)
+    long lastPositionBefore(@Param("eventId") UUID eventId, @Param("salesStartAt") Instant salesStartAt);
+
+    /**
      * LOTTERY, step 2 of the draw: moves the places 1..drawnUpTo out of the way (to -1..-drawnUpTo).
      * Needed because the unique index (event_id, position) is checked row by row: shuffling in place
      * would briefly give two users the same number.

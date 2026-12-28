@@ -89,8 +89,10 @@ public class QueueService {
                         "You are not in the queue of event " + eventId));
         EventQueue queue = queueRepository.findById(eventId).orElseThrow();
 
-        // lottery before the draw: the arrival number means nothing yet, so it is not shown
-        if (strategy == QueueStrategy.LOTTERY && queue.getDrawnAt() == null) {
+        // lottery before the draw, for someone who came before the sale: the arrival number means nothing yet.
+        // (Who came after the sale opened is not in the draw: the number shown is already the final one.)
+        if (strategy == QueueStrategy.LOTTERY && queue.getDrawnAt() == null
+                && entry.joinedBefore(queue.getSalesStartAt())) {
             return new QueueStatusResponse(eventId, null, null, QueueStatus.WAITING_FOR_DRAW, null);
         }
 
@@ -110,7 +112,7 @@ public class QueueService {
         int admitted = 0;
         for (EventQueue queue : queueRepository.findReadyToAdmit(now)) {
             if (strategy == QueueStrategy.LOTTERY && queue.getDrawnAt() == null) {
-                draw(queue.getEventId(), now);
+                draw(queue.getEventId(), queue.getSalesStartAt(), now);
             }
             long from = queue.getAdmittedUpTo();
             long to = Math.min(from + admitPerRun, queue.getLastPosition());
@@ -125,16 +127,17 @@ public class QueueService {
     }
 
     /**
-     * LOTTERY: gives everyone who joined so far a random place 1..N, once per queue. All three steps in one
-     * transaction: if anything fails, nobody's place changes. Nobody is admitted before the draw (admitted_up_to
-     * is still 0), so no admitted user loses the place.
+     * LOTTERY: gives everyone who joined BEFORE salesStartAt a random place 1..N, once per queue. Users who joined
+     * after the sale opened (even in the seconds before this job ran) are not in the draw: they keep their numbers
+     * N+1, N+2... in arrival order. All steps in one transaction: if anything fails, nobody's place changes.
+     * Nobody is admitted before the draw (admitted_up_to is still 0), so no admitted user loses the place.
      */
-    private void draw(UUID eventId, Instant now) {
+    private void draw(UUID eventId, Instant salesStartAt, Instant now) {
         transactionTemplate.executeWithoutResult(transaction -> {
-            Long drawnUpTo = queueRepository.markDrawn(eventId, now);
-            if (drawnUpTo == null) {
+            if (queueRepository.markDrawn(eventId, now) == 0) {
                 return;   // another booking instance made the draw a moment ago
             }
+            long drawnUpTo = entryRepository.lastPositionBefore(eventId, salesStartAt);
             entryRepository.setAsideForDraw(eventId, drawnUpTo);
             entryRepository.drawPlaces(eventId, now);
         });

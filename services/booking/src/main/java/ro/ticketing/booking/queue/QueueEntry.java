@@ -72,4 +72,9 @@ class QueueEntry {
     long getPosition() {
         return position;
     }
+
+    /** LOTTERY: only users who joined before the sale opened take part in the draw. */
+    boolean joinedBefore(Instant salesStartAt) {
+        return createdAt.isBefore(salesStartAt);
+    }
 }
