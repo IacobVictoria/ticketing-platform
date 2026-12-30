@@ -2,10 +2,16 @@ package ro.ticketing.e2e;
 
 import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.APIResponse;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.microsoft.playwright.APIRequestContext;
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.options.RequestOptions;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +27,9 @@ class TestApi {
 
     static final String ADMIN_EMAIL = "admin@ticketing.local";
     static final String ADMIN_PASSWORD = "admin-local-password";
+
+    /** The password of every user made by verifiedUser(). */
+    static final String USER_PASSWORD = "parola-buna-123";
 
     private static final String MAILPIT = "http://localhost:8025";
 
@@ -56,6 +65,63 @@ class TestApi {
         }
         fail("No verification email arrived for " + email);
         return null;
+    }
+
+    /**
+     * A new user whose email is already confirmed, ready to log in. Returns the email.
+     * Same steps as a real user (register, link from Mailpit, confirm with the password), but through the API.
+     */
+    static String verifiedUser(APIRequestContext request, String firstName) {
+        String email = uniqueEmail();
+        register(request, email, USER_PASSWORD, firstName);
+        String link = verificationLink(request, email);
+        String token = link.substring(link.indexOf("token=") + "token=".length());
+
+        APIResponse response = request.post("/api/auth/verify-email", RequestOptions.create()
+                .setData(Map.of("token", token, "password", USER_PASSWORD)));
+        assertEquals(204, response.status(), response.text());
+        return email;
+    }
+
+    /** Logs in through the API and returns the access token (for requests made "as" that user). */
+    static String accessToken(APIRequestContext request, String email, String password) {
+        APIResponse response = request.post("/api/auth/login", RequestOptions.create()
+                .setData(Map.of("email", email, "password", password)));
+        assertEquals(200, response.status(), response.text());
+        return find(response.text(), "\"accessToken\"\\s*:\\s*\"([^\"]+)\"");
+    }
+
+    /**
+     * The id of a seat of "Tribuna 1", e.g. row "A", seat 3. Needs three GETs: event -> venue -> the sector's seats.
+     * This JSON has lists, so instead of a regex we read it with Gson (it comes with Playwright).
+     */
+    static String seatId(APIRequestContext request, String eventId, String rowLabel, int seatNumber) {
+        String venueId = json(request.get("/api/events/" + eventId)).get("venueId").getAsString();
+
+        String sectorId = null;
+        for (JsonElement sector : json(request.get("/api/venues/" + venueId)).getAsJsonArray("sectors")) {
+            if (sector.getAsJsonObject().get("name").getAsString().equals("Tribuna 1")) {
+                sectorId = sector.getAsJsonObject().get("id").getAsString();
+            }
+        }
+
+        APIResponse seats = request.get("/api/venues/" + venueId + "/sectors/" + sectorId + "/seats");
+        for (JsonElement element : JsonParser.parseString(seats.text()).getAsJsonArray()) {
+            JsonObject seat = element.getAsJsonObject();
+            if (seat.get("rowLabel").getAsString().equals(rowLabel) && seat.get("seatNumber").getAsInt() == seatNumber) {
+                return seat.get("id").getAsString();
+            }
+        }
+        fail("No seat " + rowLabel + seatNumber + " in Tribuna 1");
+        return null;
+    }
+
+    /** Reserves seats as the given user, straight through booking (e.g. "someone else took this seat"). */
+    static void reserveSeats(APIRequestContext request, String token, String eventId, List<String> seatIds) {
+        APIResponse response = request.post("/api/reservations", RequestOptions.create()
+                .setHeader("Authorization", "Bearer " + token)
+                .setData(Map.of("eventId", eventId, "seatIds", seatIds)));
+        assertEquals(201, response.status(), response.text());
     }
 
     /** Creates a venue (one standing + one seated sector) and an event there. Returns the event id. */
@@ -111,10 +177,12 @@ class TestApi {
     }
 
     private static String adminToken(APIRequestContext request) {
-        APIResponse response = request.post("/api/auth/login", RequestOptions.create()
-                .setData(Map.of("email", ADMIN_EMAIL, "password", ADMIN_PASSWORD)));
-        assertEquals(200, response.status());
-        return find(response.text(), "\"accessToken\"\\s*:\\s*\"([^\"]+)\"");
+        return accessToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
+    }
+
+    private static JsonObject json(APIResponse response) {
+        assertEquals(200, response.status(), response.text());
+        return JsonParser.parseString(response.text()).getAsJsonObject();
     }
 
     /** The first "id" in a JSON response is the id of the created object. */

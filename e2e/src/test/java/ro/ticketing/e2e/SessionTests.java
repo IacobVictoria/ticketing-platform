@@ -2,8 +2,9 @@ package ro.ticketing.e2e;
 
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.junit.UsePlaywright;
-import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.Test;
+import ro.ticketing.e2e.pages.Header;
+import ro.ticketing.e2e.pages.LoginPage;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
@@ -16,33 +17,26 @@ class SessionTests {
 
     @Test
     void sessionSurvivesAPageReload(Page page) {
-        logInAsAdmin(page);
+        new LoginPage(page).logInAs(TestApi.ADMIN_EMAIL, TestApi.ADMIN_PASSWORD);
 
         page.reload();
 
         // provideAppInitializer called /api/auth/refresh with the HttpOnly cookie before showing the page
-        assertThat(page.getByText("Admin", new Page.GetByTextOptions().setExact(true))).isVisible();
-        assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Ieși din cont"))).isVisible();
+        assertThat(Header.of(page).userName("Admin")).isVisible();
+        assertThat(Header.of(page).logoutButton()).isVisible();
     }
 
     @Test
     void logoutEndsTheSession(Page page) {
-        logInAsAdmin(page);
+        new LoginPage(page).logInAs(TestApi.ADMIN_EMAIL, TestApi.ADMIN_PASSWORD);
+        Header header = Header.of(page);
 
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Ieși din cont")).click();
-        assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Intră în cont"))).isVisible();
+        header.logoutButton().click();
+        assertThat(header.loginLink()).isVisible();
 
         // after a reload we must still be logged out: the refresh token was revoked
         page.reload();
-        assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Intră în cont"))).isVisible();
-        assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Ieși din cont"))).isHidden();
-    }
-
-    private void logInAsAdmin(Page page) {
-        page.navigate("/login");
-        page.getByLabel("Email").fill(TestApi.ADMIN_EMAIL);
-        page.getByLabel("Parolă").fill(TestApi.ADMIN_PASSWORD);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Intră în cont")).click();
-        assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Ieși din cont"))).isVisible();
+        assertThat(header.loginLink()).isVisible();
+        assertThat(header.logoutButton()).isHidden();
     }
 }

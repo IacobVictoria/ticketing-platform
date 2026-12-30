@@ -1,11 +1,11 @@
 package ro.ticketing.e2e;
 
 import com.microsoft.playwright.APIRequestContext;
-import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.junit.UsePlaywright;
 import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.Test;
+import ro.ticketing.e2e.pages.EventPage;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
@@ -21,17 +21,15 @@ class EventTests {
         page.navigate("/");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name)).click();
 
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(name))).isVisible();
+        EventPage event = new EventPage(page);
+        assertThat(event.title(name)).isVisible();
         assertThat(page.getByText("Str. Testelor 1, Cluj-Napoca")).isVisible();
 
         // one table row per sector: name, type and number of places
-        Locator standing = page.getByRole(AriaRole.ROW, new Page.GetByRoleOptions().setName("Gazon"));
-        assertThat(standing).containsText("În picioare");
-        assertThat(standing).containsText("5000");
-
-        Locator seated = page.getByRole(AriaRole.ROW, new Page.GetByRoleOptions().setName("Tribuna 1"));
-        assertThat(seated).containsText("Locuri numerotate");
-        assertThat(seated).containsText("20");
+        assertThat(event.sectorRow("Gazon")).containsText("În picioare");
+        assertThat(event.sectorRow("Gazon")).containsText("5000");
+        assertThat(event.sectorRow("Tribuna 1")).containsText("Locuri numerotate");
+        assertThat(event.sectorRow("Tribuna 1")).containsText("20");
 
         assertThat(page.getByText("Capacitate totală: 5020 de locuri")).isVisible();
     }
@@ -46,13 +44,13 @@ class EventTests {
         assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name))).hasCount(0);
 
         // even with the direct link the backend answers 404 for a draft
-        page.navigate("/events/" + eventId);
+        new EventPage(page).open(eventId);
         assertThat(page.getByRole(AriaRole.HEADING)).hasText("Evenimentul nu există");
     }
 
     @Test
     void unknownEventShowsNotFound(Page page) {
-        page.navigate("/events/00000000-0000-0000-0000-000000000000");
+        new EventPage(page).open("00000000-0000-0000-0000-000000000000");
 
         assertThat(page.getByRole(AriaRole.HEADING)).hasText("Evenimentul nu există");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("← Toate evenimentele")).click();

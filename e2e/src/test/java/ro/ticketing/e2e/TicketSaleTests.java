@@ -5,6 +5,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.junit.UsePlaywright;
 import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.Test;
+import ro.ticketing.e2e.pages.EventPage;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -24,13 +25,13 @@ class TicketSaleTests {
         String name = "Vanzare viitoare E2E " + System.nanoTime();
         String eventId = TestApi.createEvent(request, name, true, Instant.now().plus(2, ChronoUnit.DAYS), 250);
 
-        page.navigate("/events/" + eventId);
+        EventPage event = new EventPage(page).open(eventId);
 
         // wait for the page itself first, so the "is hidden" checks below are not made on a page still loading
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(name))).isVisible();
-        assertThat(page.getByText("Vânzarea biletelor începe")).isVisible();
+        assertThat(event.title(name)).isVisible();
+        assertThat(event.salesStartMessage()).isVisible();
         // no ticket section at all, so no seat can be picked
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Bilete"))).isHidden();
+        assertThat(event.ticketsHeading()).isHidden();
     }
 
     /** TC-2b + AC1: after salesStartAt the ticket section appears, with only the sectors that have a price. */
@@ -40,14 +41,13 @@ class TicketSaleTests {
         // Gazon has a price (150), Tribuna 1 has none
         String eventId = TestApi.createEvent(request, name, true, Instant.now(), null);
 
-        page.navigate("/events/" + eventId);
+        EventPage event = new EventPage(page).open(eventId);
 
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Bilete"))).isVisible();
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Gazon – 150,00 lei / bilet")))
-                .isVisible();
+        assertThat(event.ticketsHeading()).isVisible();
+        assertThat(event.sectorOnSale("Gazon – 150,00 lei / bilet")).isVisible();
         // the sector exists in the venue table above, but it is not for sale: no heading for it in "Bilete"
         assertThat(page.getByRole(AriaRole.HEADING,
                 new Page.GetByRoleOptions().setName("Tribuna 1").setExact(false).setLevel(3))).hasCount(0);
-        assertThat(page.getByText("Vânzarea biletelor începe")).isHidden();
+        assertThat(event.salesStartMessage()).isHidden();
     }
 }
