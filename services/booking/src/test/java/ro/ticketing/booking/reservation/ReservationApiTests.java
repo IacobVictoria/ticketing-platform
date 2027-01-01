@@ -97,9 +97,13 @@ class ReservationApiTests {
         assertThat(reserve(bogdan, seatB)).hasStatus(HttpStatus.CREATED);
 
         // Ana wants A, B and C together, but B is Bogdan's: she gets none of them
-        assertThat(reserve(ana, seatA, seatB, seatC))
+        MvcTestResult conflict = reserve(ana, seatA, seatB, seatC);
+        assertThat(conflict)
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson().extractingPath("$.code").isEqualTo("SEAT_ALREADY_RESERVED");
+        // and the answer says which one was the problem: only B (A and C were free)
+        assertThat(conflict).bodyJson().extractingPath("$.takenSeatIds").asArray()
+                .containsExactly(seatB.toString());
         assertThat(reservationsOf(ana)).isZero();
         assertThat(heldSeats()).isEqualTo(1);
 

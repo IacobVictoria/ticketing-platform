@@ -79,8 +79,9 @@ class ReservationTests {
             // Bogdan's map is from before Ana's reservation, so he can still press the button
             bogdansEvent.reserveSeatsButton().click();
 
-            assertThat(bogdansEvent.error()).hasText(
-                    "Cel puțin unul dintre locuri tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.");
+            // the message names the seat Ana took (A7), not A9, and says nothing was reserved
+            assertThat(bogdansEvent.error()).hasText("Nu am rezervat niciun loc: Tribuna 1, rândul A, locul 7 "
+                    + "tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.");
             assertThat(bogdansPage).hasURL("http://localhost:4200/events/" + eventId);
             // the map was reloaded: A7 shows as taken now
             assertThat(bogdansEvent.seat("A", 7)).isDisabled();

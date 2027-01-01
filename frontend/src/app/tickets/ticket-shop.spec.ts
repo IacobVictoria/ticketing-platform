@@ -154,6 +154,34 @@ describe('TicketShop', () => {
     expect(page.textContent).not.toContain('loc ales');
   });
 
+  it('names the seat someone else took, when booking says which one', async () => {
+    const fixture = await renderShop();
+    const page = fixture.nativeElement as HTMLElement;
+
+    seatButton(page, 'Rândul A, locul 1').click();
+    seatButton(page, 'Rândul A, locul 2').click();
+    await settle();
+    buttonWithText(page, 'Rezervă locurile').click();
+    backend
+      .expectOne('/api/reservations')
+      .flush(
+        { code: 'SEAT_ALREADY_RESERVED', takenSeatIds: ['s1'] },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+    // the name of the taken seat comes from platform
+    backend
+      .expectOne('/api/events/e1/seats/s1')
+      .flush({ sectorName: 'Tribuna 1', rowLabel: 'A', seatNumber: 1 });
+    backend.expectOne('/api/taken-seats?eventId=e1').flush({ eventId: 'e1', seatIds: ['s1'] });
+    backend.expectOne('/api/taken-standing-tickets?eventId=e1').flush([]);
+    await settle();
+
+    expect(page.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Nu am rezervat niciun loc: Tribuna 1, rândul A, locul 1 tocmai a fost rezervat de altcineva.',
+    );
+  });
+
   it('shows the tickets left on the lawn and reserves a quantity', async () => {
     const fixture = await renderShop([], 97);
     const page = fixture.nativeElement as HTMLElement;

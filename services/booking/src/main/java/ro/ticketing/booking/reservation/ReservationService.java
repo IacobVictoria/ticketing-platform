@@ -79,8 +79,9 @@ class ReservationService {
                 return reservationRepository.saveAndFlush(reservation);
             });
         } catch (DataIntegrityViolationException e) {
-            throw new BookingException(HttpStatus.CONFLICT, "SEAT_ALREADY_RESERVED",
-                    "At least one of the seats is already reserved; nothing was reserved");
+            // the database only says "a seat was taken", not which one: ask which of ours are held now
+            List<UUID> taken = reservationSeatRepository.findTakenSeatIdsAmong(eventId, seatIds, now);
+            throw new SeatsAlreadyReservedException(taken);
         }
     }
 

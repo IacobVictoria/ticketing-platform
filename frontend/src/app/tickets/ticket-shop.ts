@@ -1,10 +1,10 @@
 import { DecimalPipe } from '@angular/common';
-import { httpResource } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AuthService, errorCode } from '../auth/auth.service';
-import { EventSummary, SectorPrice, VenueDetails } from '../events/event.model';
+import { EventSeat, EventSummary, SectorPrice, VenueDetails } from '../events/event.model';
 import {
   MAX_TICKETS,
   Reservation,
@@ -101,6 +101,7 @@ export class TicketShop {
   protected readonly auth = inject(AuthService);
   private readonly reservations = inject(ReservationService);
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
 
   protected readonly maxTickets = MAX_TICKETS;
 
@@ -171,20 +172,57 @@ export class TicketShop {
       const reservation = await firstValueFrom(request);
       await this.router.navigate(['/reservations', reservation.id]);
     } catch (error) {
-      this.error.set(this.messageFor(errorCode(error)));
       // someone was faster: show the map as it is now and let the user pick again
       this.clearSelection();
       this.takenSeats.reload();
       this.takenStandingTickets.reload();
+      const code = errorCode(error);
+      if (code === 'SEAT_ALREADY_RESERVED') {
+        this.error.set(this.takenSeatsMessage(await this.takenSeatNames(error)));
+      } else {
+        this.error.set(this.messageFor(code));
+      }
     } finally {
       this.busy.set(false);
     }
   }
 
+  /**
+   * Booking says which seats were taken (409 with "takenSeatIds"); their names come from platform.
+   * Returns [] when booking did not say or platform did not answer: then the general message is shown.
+   */
+  private async takenSeatNames(error: unknown): Promise<string[]> {
+    const ids: unknown = error instanceof HttpErrorResponse ? error.error?.takenSeatIds : undefined;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return [];
+    }
+    try {
+      const seats = await Promise.all(
+        ids.map((id) =>
+          firstValueFrom(this.http.get<EventSeat>(`/api/events/${this.event().id}/seats/${id}`)),
+        ),
+      );
+      return seats.map((s) => `${s.sectorName}, rândul ${s.rowLabel}, locul ${s.seatNumber}`);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Says that nothing was reserved (all or nothing) and, when known, which seats someone else took. */
+  private takenSeatsMessage(names: string[]): string {
+    if (names.length === 1) {
+      return `Nu am rezervat niciun loc: ${names[0]} tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.`;
+    }
+    if (names.length > 1) {
+      return `Nu am rezervat niciun loc: ${names.join('; ')} tocmai au fost rezervate de altcineva. Harta s-a actualizat, alege din nou.`;
+    }
+    return this.messageFor('SEAT_ALREADY_RESERVED');
+  }
+
   private messageFor(code: string | undefined): string {
     switch (code) {
       case 'SEAT_ALREADY_RESERVED':
-        return 'Cel puțin unul dintre locuri tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.';
+        return 'Nu am rezervat niciun loc: cel puțin unul dintre ele tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.';
       case 'SECTOR_SOLD_OUT':
         return 'Nu mai sunt destule bilete în acest sector.';
       case 'SALES_NOT_STARTED':

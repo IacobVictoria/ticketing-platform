@@ -42,6 +42,21 @@ interface ReservationSeatRepository extends JpaRepository<ReservationSeat, UUID>
             """)
     List<UUID> findTakenSeatIds(@Param("eventId") UUID eventId, @Param("now") Instant now);
 
+    /**
+     * Which of these seats are taken right now (same rule as findTakenSeatIds). Used after a conflict,
+     * to tell the user WHICH seat someone else was faster on.
+     */
+    @Query("""
+            select s.seatId from ReservationSeat s
+            where s.eventId = :eventId
+              and s.seatId in :seatIds
+              and s.releasedAt is null
+              and (s.reservation.status = ro.ticketing.booking.reservation.ReservationStatus.PAID
+                   or s.reservation.expiresAt > :now)
+            """)
+    List<UUID> findTakenSeatIdsAmong(@Param("eventId") UUID eventId,
+            @Param("seatIds") Collection<UUID> seatIds, @Param("now") Instant now);
+
     /** Frees ALL seats of these reservations at once: from now on, others can reserve them. */
     @Modifying
     @Query("""
