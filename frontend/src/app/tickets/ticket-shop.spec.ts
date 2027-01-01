@@ -188,6 +188,44 @@ describe('TicketShop', () => {
     expect(text).toContain('1 loc ales, total 250,00 lei');
   });
 
+  it('starts the selection over when every picked seat was taken', async () => {
+    const fixture = await renderShop();
+    const page = fixture.nativeElement as HTMLElement;
+
+    seatButton(page, 'Rândul A, locul 1').click();
+    seatButton(page, 'Rândul A, locul 2').click();
+    await settle();
+    buttonWithText(page, 'Rezervă locurile').click();
+    // both seats are in takenSeatIds: nothing of the selection is still free
+    backend
+      .expectOne('/api/reservations')
+      .flush(
+        { code: 'SEAT_ALREADY_RESERVED', takenSeatIds: ['s1', 's2'] },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+    backend
+      .expectOne('/api/events/e1/seats/s1')
+      .flush({ sectorName: 'Tribuna 1', rowLabel: 'A', seatNumber: 1 });
+    backend
+      .expectOne('/api/events/e1/seats/s2')
+      .flush({ sectorName: 'Tribuna 1', rowLabel: 'A', seatNumber: 2 });
+    backend
+      .expectOne('/api/taken-seats?eventId=e1')
+      .flush({ eventId: 'e1', seatIds: ['s1', 's2'] });
+    backend.expectOne('/api/taken-standing-tickets?eventId=e1').flush([]);
+    await settle();
+
+    const text = page.textContent?.replace(/\s+/g, ' ');
+    // both named, plural, and "pick again" (not "the other seats stayed selected": there are none)
+    expect(text).toContain(
+      'Nu am rezervat niciun loc: Tribuna 1, rândul A, locul 1; Tribuna 1, rândul A, locul 2 ' +
+        'tocmai au fost rezervate de altcineva. Harta s-a actualizat, alege din nou.',
+    );
+    expect(text).not.toContain('loc ales');
+    expect(text).not.toContain('au rămas selectate');
+  });
+
   it('shows the tickets left on the lawn and reserves a quantity', async () => {
     const fixture = await renderShop([], 97);
     const page = fixture.nativeElement as HTMLElement;
