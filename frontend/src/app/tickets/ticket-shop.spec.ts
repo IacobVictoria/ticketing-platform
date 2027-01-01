@@ -154,7 +154,7 @@ describe('TicketShop', () => {
     expect(page.textContent).not.toContain('loc ales');
   });
 
-  it('names the seat someone else took, when booking says which one', async () => {
+  it('names the seat someone else took and keeps the free ones selected', async () => {
     const fixture = await renderShop();
     const page = fixture.nativeElement as HTMLElement;
 
@@ -177,9 +177,15 @@ describe('TicketShop', () => {
     backend.expectOne('/api/taken-standing-tickets?eventId=e1').flush([]);
     await settle();
 
-    expect(page.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Nu am rezervat niciun loc: Tribuna 1, rândul A, locul 1 tocmai a fost rezervat de altcineva.',
+    const text = page.textContent?.replace(/\s+/g, ' ');
+    expect(text).toContain(
+      'Nu am rezervat niciun loc: Tribuna 1, rândul A, locul 1 tocmai a fost rezervat de altcineva. ' +
+        'Celelalte locuri au rămas selectate',
     );
+    // only the taken seat left the selection: s2 is still picked, ready to be reserved again
+    expect(seatButton(page, 'Rândul A, locul 1').disabled).toBe(true);
+    expect(seatButton(page, 'Rândul A, locul 2').getAttribute('aria-pressed')).toBe('true');
+    expect(text).toContain('1 loc ales, total 250,00 lei');
   });
 
   it('shows the tickets left on the lawn and reserves a quantity', async () => {

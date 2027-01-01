@@ -81,13 +81,20 @@ class ReservationTests {
 
             // the message names the seat Ana took (A7), not A9, and says nothing was reserved
             assertThat(bogdansEvent.error()).hasText("Nu am rezervat niciun loc: Tribuna 1, rândul A, locul 7 "
-                    + "tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.");
+                    + "tocmai a fost rezervat de altcineva. Celelalte locuri au rămas selectate: "
+                    + "apasă „Rezervă locurile” din nou sau alege altele.");
             assertThat(bogdansPage).hasURL("http://localhost:4200/events/" + eventId);
             // the map was reloaded: A7 shows as taken now
             assertThat(bogdansEvent.seat("A", 7)).isDisabled();
-            // all or nothing: A9 was NOT reserved for Bogdan, it is still free
+            // all or nothing: A9 was NOT reserved for Bogdan; it is free and still in his selection
             assertThat(bogdansEvent.seat("A", 9)).isEnabled();
-            assertThat(bogdansEvent.selectionSummary()).hasCount(0);
+            assertThat(bogdansEvent.selectionSummary()).hasText("1 loc ales, total 250,00 lei");
+
+            // the strongest proof that A9 was free: Bogdan reserves it with one more click
+            bogdansEvent.reserveSeatsButton().click();
+            ReservationPage bogdansReservation = new ReservationPage(bogdansPage);
+            assertThat(bogdansPage).hasURL(Pattern.compile("/reservations/"));
+            assertThat(bogdansReservation.lines()).containsText(new String[] {"Tribuna 1, rândul A, locul 9"});
         }
     }
 

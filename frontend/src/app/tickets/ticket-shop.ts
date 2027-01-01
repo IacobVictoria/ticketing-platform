@@ -15,6 +15,12 @@ import {
 import { SectorSeats } from './sector-seats';
 import { StandingTickets } from './standing-tickets';
 
+/** The "takenSeatIds" of a 409 from booking, or undefined when the error does not have them. */
+function takenSeatIdsOf(error: unknown): string[] | undefined {
+  const ids: unknown = error instanceof HttpErrorResponse ? error.error?.takenSeatIds : undefined;
+  return Array.isArray(ids) ? ids.map(String) : undefined;
+}
+
 /**
  * Buying tickets for one event: the seat map of every SEATED sector and a form for every STANDING one.
  * Only sectors with a price are on sale. After a successful reservation, goes to its page (the countdown).
@@ -172,13 +178,22 @@ export class TicketShop {
       const reservation = await firstValueFrom(request);
       await this.router.navigate(['/reservations', reservation.id]);
     } catch (error) {
-      // someone was faster: show the map as it is now and let the user pick again
-      this.clearSelection();
+      const code = errorCode(error);
+      const takenIds = takenSeatIdsOf(error);
+      // someone was faster. If booking said which seats, only those leave the selection: the user keeps
+      // the seats that are still free and decides whether to reserve them (booking stays all or nothing).
+      // Otherwise we do not know what is still free, so the selection starts over.
+      if (code === 'SEAT_ALREADY_RESERVED' && takenIds) {
+        this.unpick(takenIds);
+      } else {
+        this.clearSelection();
+      }
+      // show the map as it is now
       this.takenSeats.reload();
       this.takenStandingTickets.reload();
-      const code = errorCode(error);
       if (code === 'SEAT_ALREADY_RESERVED') {
-        this.error.set(this.takenSeatsMessage(await this.takenSeatNames(error)));
+        const names = await this.takenSeatNames(takenIds ?? []);
+        this.error.set(this.takenSeatsMessage(names, this.selected().size > 0));
       } else {
         this.error.set(this.messageFor(code));
       }
@@ -187,13 +202,20 @@ export class TicketShop {
     }
   }
 
+  private unpick(seatIds: string[]): void {
+    const next = new Map(this.picked());
+    for (const seatId of seatIds) {
+      next.delete(seatId);
+    }
+    this.picked.set(next);
+  }
+
   /**
-   * Booking says which seats were taken (409 with "takenSeatIds"); their names come from platform.
-   * Returns [] when booking did not say or platform did not answer: then the general message is shown.
+   * The names of the seats someone else took ("Tribuna 1, rândul A, locul 7"), from platform.
+   * Returns [] when there are none or platform did not answer: then the message stays general.
    */
-  private async takenSeatNames(error: unknown): Promise<string[]> {
-    const ids: unknown = error instanceof HttpErrorResponse ? error.error?.takenSeatIds : undefined;
-    if (!Array.isArray(ids) || ids.length === 0) {
+  private async takenSeatNames(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) {
       return [];
     }
     try {
@@ -208,21 +230,25 @@ export class TicketShop {
     }
   }
 
-  /** Says that nothing was reserved (all or nothing) and, when known, which seats someone else took. */
-  private takenSeatsMessage(names: string[]): string {
+  /**
+   * Says that nothing was reserved (all or nothing), which seats someone else took (when known),
+   * and what to do next: reserve the seats still selected, or pick again.
+   */
+  private takenSeatsMessage(names: string[], seatsKept: boolean): string {
+    let taken = 'cel puțin unul dintre ele tocmai a fost rezervat de altcineva.';
     if (names.length === 1) {
-      return `Nu am rezervat niciun loc: ${names[0]} tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.`;
+      taken = `${names[0]} tocmai a fost rezervat de altcineva.`;
+    } else if (names.length > 1) {
+      taken = `${names.join('; ')} tocmai au fost rezervate de altcineva.`;
     }
-    if (names.length > 1) {
-      return `Nu am rezervat niciun loc: ${names.join('; ')} tocmai au fost rezervate de altcineva. Harta s-a actualizat, alege din nou.`;
-    }
-    return this.messageFor('SEAT_ALREADY_RESERVED');
+    const next = seatsKept
+      ? 'Celelalte locuri au rămas selectate: apasă „Rezervă locurile” din nou sau alege altele.'
+      : 'Harta s-a actualizat, alege din nou.';
+    return `Nu am rezervat niciun loc: ${taken} ${next}`;
   }
 
   private messageFor(code: string | undefined): string {
     switch (code) {
-      case 'SEAT_ALREADY_RESERVED':
-        return 'Nu am rezervat niciun loc: cel puțin unul dintre ele tocmai a fost rezervat de altcineva. Harta s-a actualizat, alege din nou.';
       case 'SECTOR_SOLD_OUT':
         return 'Nu mai sunt destule bilete în acest sector.';
       case 'SALES_NOT_STARTED':
