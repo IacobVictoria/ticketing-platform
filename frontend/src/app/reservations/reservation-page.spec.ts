@@ -80,6 +80,42 @@ describe('ReservationPage', () => {
     expect(text).toMatch(/09:4[01]/);
   });
 
+  it('lists the seats by sector, row and number, whatever order booking returns them in', async () => {
+    const fixture = TestBed.createComponent(ReservationPage);
+    fixture.componentRef.setInput('id', 'r1');
+    TestBed.tick();
+    backend.expectOne('/api/reservations/r1').flush({
+      ...reservation(300),
+      seats: [
+        { seatId: 'b1', price: 250 },
+        { seatId: 'a10', price: 250 },
+        { seatId: 'a3', price: 250 },
+      ],
+    });
+    await settle();
+    backend
+      .expectOne('/api/events/e1/seats/b1')
+      .flush({ sectorName: 'Tribuna 1', rowLabel: 'B', seatNumber: 1 });
+    backend
+      .expectOne('/api/events/e1/seats/a10')
+      .flush({ sectorName: 'Tribuna 1', rowLabel: 'A', seatNumber: 10 });
+    backend
+      .expectOne('/api/events/e1/seats/a3')
+      .flush({ sectorName: 'Tribuna 1', rowLabel: 'A', seatNumber: 3 });
+    backend.expectOne('/api/events/e1').flush({ id: 'e1', name: 'Concert de primăvară' });
+    await settle();
+
+    const lines = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li')].map((li) =>
+      (li.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+    // A3 before A10 (numbers, not text: "10" < "3" as text), and row A before row B
+    expect(lines).toEqual([
+      'Tribuna 1, rândul A, locul 3 250,00 lei',
+      'Tribuna 1, rândul A, locul 10 250,00 lei',
+      'Tribuna 1, rândul B, locul 1 250,00 lei',
+    ]);
+  });
+
   it('shows a reservation past its time as expired, even if booking still says RESERVED', async () => {
     const fixture = await renderPage(reservation(-5));
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');

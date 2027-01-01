@@ -3,7 +3,6 @@ package ro.ticketing.e2e;
 import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
-import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.junit.UsePlaywright;
 import org.junit.jupiter.api.Test;
@@ -37,14 +36,12 @@ class ReservationTests {
         ReservationPage reservation = new ReservationPage(page);
         assertThat(page).hasURL(Pattern.compile("/reservations/[0-9a-f-]{36}$"));
         assertThat(reservation.heading()).isVisible();
-        // exactly the 3 seats, each at its price, and the same total as on the map.
-        // The order of the lines is not in the requirements (booking may return 5, 3, 4), so we do not rely on it:
-        // filter() finds the line of each seat wherever it is.
-        assertThat(reservation.lines()).hasCount(3);
-        for (int seat = 3; seat <= 5; seat++) {
-            assertThat(reservation.lines().filter(new Locator.FilterOptions()
-                    .setHasText("Tribuna 1, rândul A, locul " + seat + " "))).containsText("250,00 lei");
-        }
+        // exactly the 3 seats, in the order a person reads them (row, then number), each at its price.
+        // With an array, containsText checks the lines one by one, in this order.
+        assertThat(reservation.lines()).containsText(new String[] {
+                "Tribuna 1, rândul A, locul 3 250,00 lei",
+                "Tribuna 1, rândul A, locul 4 250,00 lei",
+                "Tribuna 1, rândul A, locul 5 250,00 lei"});
         assertThat(reservation.total()).hasText("Total: 750,00 lei");
         // 10 minutes minus the few seconds the test took: "09:5x"
         assertThat(reservation.timer()).hasText(Pattern.compile("^09:\\d\\d$"));

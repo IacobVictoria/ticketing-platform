@@ -1,16 +1,40 @@
 import { DecimalPipe } from '@angular/common';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { Component, DestroyRef, computed, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { EventSummary } from '../events/event.model';
+import { EventSeat, EventSummary } from '../events/event.model';
 import { Reservation, ReservationService, ReservationStatus } from './reservation.service';
-import { SeatLabel, SectorLabel } from './ticket-labels';
+import { SectorLabel } from './ticket-labels';
+
+/** One seat of the reservation with its name from platform (null while loading or if platform did not answer). */
+interface SeatLine {
+  seatId: string;
+  price: number;
+  seat: EventSeat | null;
+}
+
+/**
+ * The order a person reads tickets in: sector, then row, then seat number (A3, A4, A5, not A5, A3, A4).
+ * Rows like platform sorts them: shorter labels first (A, B, ..., Z, AA), so row 10 comes after row 9.
+ * Seats whose name is not known yet go last.
+ */
+function bySectorRowAndNumber(a: SeatLine, b: SeatLine): number {
+  if (!a.seat || !b.seat) {
+    return (a.seat ? 0 : 1) - (b.seat ? 0 : 1);
+  }
+  return (
+    a.seat.sectorName.localeCompare(b.seat.sectorName) ||
+    a.seat.rowLabel.length - b.seat.rowLabel.length ||
+    a.seat.rowLabel.localeCompare(b.seat.rowLabel) ||
+    a.seat.seatNumber - b.seat.seatNumber
+  );
+}
 
 /** /reservations/:id: what the user holds, the 10-minute countdown, and the cancel button. */
 @Component({
   selector: 'app-reservation-page',
-  imports: [DecimalPipe, RouterLink, SeatLabel, SectorLabel],
+  imports: [DecimalPipe, RouterLink, SectorLabel],
   template: `
     @if (reservation.isLoading() && !reservation.hasValue()) {
       <p role="status">Se încarcă rezervarea...</p>
@@ -35,9 +59,15 @@ import { SeatLabel, SectorLabel } from './ticket-labels';
       }
 
       <ul class="mt-4 space-y-1">
-        @for (line of current.seats; track line.seatId) {
+        @for (line of seatLines(); track line.seatId) {
           <li class="flex justify-between gap-4">
-            <app-seat-label [eventId]="current.eventId" [seatId]="line.seatId" />
+            <span>
+              @if (line.seat; as s) {
+                {{ s.sectorName }}, rândul {{ s.rowLabel }}, locul {{ s.seatNumber }}
+              } @else {
+                Loc
+              }
+            </span>
             <span>{{ line.price | number: '1.2-2' }} lei</span>
           </li>
         }
@@ -90,6 +120,7 @@ export class ReservationPage {
   readonly id = input.required<string>();
 
   private readonly reservations = inject(ReservationService);
+  private readonly http = inject(HttpClient);
 
   protected readonly reservation = httpResource<Reservation>(
     () => `/api/reservations/${this.id()}`,
@@ -97,6 +128,41 @@ export class ReservationPage {
   protected readonly event = httpResource<EventSummary>(() => {
     const eventId = this.reservation.value()?.eventId;
     return eventId ? `/api/events/${eventId}` : undefined;
+  });
+
+  /**
+   * The names of the reserved seats (seatId → sector, row, number). Booking only knows the ids, so each name
+   * comes from platform, all at the same time. Keyed on the reservation's id: cancelling changes the reservation
+   * but not its seats, so the names are not loaded again.
+   */
+  private readonly seatNames = resource({
+    params: () => this.reservation.value()?.id,
+    loader: async () => {
+      const current = this.reservation.value();
+      const names = new Map<string, EventSeat>();
+      if (!current) {
+        return names;
+      }
+      await Promise.all(
+        current.seats.map(async (line) => {
+          try {
+            const url = `/api/events/${current.eventId}/seats/${line.seatId}`;
+            names.set(line.seatId, await firstValueFrom(this.http.get<EventSeat>(url)));
+          } catch {
+            // platform did not answer for this seat: it is shown as "Loc", the rest of the page still works
+          }
+        }),
+      );
+      return names;
+    },
+  });
+
+  /** The seats in the order a person reads them (booking returns them in no particular order). */
+  protected readonly seatLines = computed<SeatLine[]>(() => {
+    const names = this.seatNames.value();
+    return (this.reservation.value()?.seats ?? [])
+      .map((line) => ({ ...line, seat: names?.get(line.seatId) ?? null }))
+      .sort(bySectorRowAndNumber);
   });
 
   /** "Now", moved forward every second; everything time-related is computed from it. */
