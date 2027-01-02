@@ -233,14 +233,28 @@ describe('TicketShop', () => {
 
     expect(page.textContent).toContain('Mai sunt 3 bilete');
 
-    const quantity = page.querySelector('#quantity-lawn') as HTMLInputElement;
+    // only 3 are left, so the dropdown offers 1, 2 and 3: nothing more can be chosen
+    const quantity = page.querySelector('#quantity-lawn') as HTMLSelectElement;
+    expect([...quantity.options].map((option) => option.value)).toEqual(['1', '2', '3']);
+
     quantity.value = '2';
-    quantity.dispatchEvent(new Event('input'));
+    quantity.dispatchEvent(new Event('change'));
     buttonWithText(page, 'Rezervă biletele').click();
     await settle();
 
     const request = backend.expectOne('/api/reservations/standing');
     expect(request.request.body).toEqual({ eventId: 'e1', sectorId: 'lawn', quantity: 2 });
+  });
+
+  it('offers at most 10 tickets on the lawn, even when many more are left', async () => {
+    const fixture = await renderShop([], 0);
+    const page = fixture.nativeElement as HTMLElement;
+
+    const quantity = page.querySelector('#quantity-lawn') as HTMLSelectElement;
+    const values = [...quantity.options].map((option) => option.value);
+    expect(values).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    // starts at 1
+    expect(quantity.value).toBe('1');
   });
 
   it('asks a visitor to log in before reserving', async () => {

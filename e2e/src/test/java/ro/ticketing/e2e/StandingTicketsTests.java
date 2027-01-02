@@ -8,12 +8,9 @@ import ro.ticketing.e2e.pages.EventPage;
 import ro.ticketing.e2e.pages.LoginPage;
 import ro.ticketing.e2e.pages.ReservationPage;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The standing sector (Gazon: 150 lei, 5000 places): no seat map, the user types how many tickets.
@@ -32,7 +29,7 @@ class StandingTicketsTests {
         EventPage event = new EventPage(page).open(eventId);
         // guard assertion: a new event, so all 5000 are still there
         assertThat(page.getByText("Mai sunt 5000 bilete.")).isVisible();
-        event.quantityInput().fill("3");
+        event.quantitySelect().selectOption("3");
         event.reserveTicketsButton().click();
 
         ReservationPage reservation = new ReservationPage(page);
@@ -49,44 +46,27 @@ class StandingTicketsTests {
     }
 
     /**
-     * Boundary values of "Câte bilete?": 1 and 10 are the smallest and largest allowed, 0 and 11 the first
-     * ones outside, and an empty field is also wrong. A wrong value shows the rule and sends nothing.
+     * Boundary values of "Câte bilete?": it is a dropdown, so 0, 11, empty or 2.5 cannot even be chosen here
+     * (booking refusing them is tested in booking's API tests). What the page must do: offer exactly 1..10,
+     * start at 1, and really reserve the largest choice.
      */
     @Test
-    void theQuantityMustBeBetweenOneAndTen(Page page, APIRequestContext request) {
+    void theDropdownOffersOneToTenTickets(Page page, APIRequestContext request) {
         String eventId = TestApi.createEvent(request, "Gazon limite E2E " + System.nanoTime(), true);
         String ana = TestApi.verifiedUser(request, "Ana");
         new LoginPage(page).logInAs(ana, TestApi.USER_PASSWORD);
 
         EventPage event = new EventPage(page).open(eventId);
-        var rule = page.getByText("Alege între 1 și 10 bilete.");
 
-        // inside the limits: no message
-        event.quantityInput().fill("1");
-        assertThat(rule).isHidden();
-        event.quantityInput().fill("10");
-        assertThat(rule).isHidden();
+        // with an array, hasText checks every option, in this order, and that there are no others
+        assertThat(event.quantityOptions()).hasText(new String[] {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"});
+        assertThat(event.quantitySelect()).hasValue("1");
 
-        // outside: the message appears
-        event.quantityInput().fill("0");
-        assertThat(rule).isVisible();
-        event.quantityInput().fill("");
-        assertThat(rule).isVisible();
-        event.quantityInput().fill("11");
-        assertThat(rule).isVisible();
-
-        // and pressing the button with 11 reserves nothing: the user stays on the event page, all 5000 are left.
-        // Booking would refuse 11 too (400), so to know it was the PAGE that stopped it, we also listen to the
-        // network: not a single reservation request may leave the browser.
-        List<String> reservationRequests = new ArrayList<>();
-        page.onRequest(sent -> {
-            if (sent.url().contains("/api/reservations/standing")) {
-                reservationRequests.add(sent.url());
-            }
-        });
+        // the upper boundary works end to end: 10 tickets, 10 x 150 lei
+        event.quantitySelect().selectOption("10");
         event.reserveTicketsButton().click();
-        assertThat(page).hasURL("http://localhost:4200/events/" + eventId);
-        assertThat(page.getByText("Mai sunt 5000 bilete.")).isVisible();
-        assertEquals(0, reservationRequests.size(), "the page sent a reservation for 11 tickets");
+        ReservationPage reservation = new ReservationPage(page);
+        assertThat(reservation.lines().first()).containsText("10 × Gazon");
+        assertThat(reservation.total()).hasText("Total: 1.500,00 lei");
     }
 }

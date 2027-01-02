@@ -11,6 +11,10 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  jackson:
+    deserialization:
+      # {"quantity": 2.5} is a 400, not silently cut to 2 tickets (Jackson's default would accept it as 2)
+      accept-float-as-int: false
   mvc:
     # errors (validation, malformed JSON...) answer with the same ProblemDetail JSON as our own errors
     problemdetails:
