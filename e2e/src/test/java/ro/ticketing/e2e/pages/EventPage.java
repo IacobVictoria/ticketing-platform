@@ -79,8 +79,14 @@ public class EventPage {
         return main.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Rezervă locurile"));
     }
 
-    public Locator quantityInput() {
+    /** The "Câte bilete?" dropdown of a standing sector: choose with selectOption("3"), not fill(). */
+    public Locator quantitySelect() {
         return main.getByLabel("Câte bilete?");
+    }
+
+    /** The choices of that dropdown, e.g. "1", "2", ..., "10". */
+    public Locator quantityOptions() {
+        return quantitySelect().getByRole(AriaRole.OPTION);
     }
 
     public Locator reserveTicketsButton() {

@@ -165,6 +165,22 @@ class StandingReservationApiTests {
         assertThat(reserve(ana, 11)).hasStatus(HttpStatus.BAD_REQUEST);
     }
 
+    /** Found by exploring: 2.5 used to be cut to 2 tickets without a word. Now it is refused. */
+    @Test
+    void quantityMustBeAWholeNumber() {
+        platformSays("STANDING", 1000);
+
+        for (String quantity : new String[] {"2.5", "2.9"}) {
+            assertThat(mvc.post().with(user(ana)).uri("/api/reservations/standing")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"eventId": "%s", "sectorId": "%s", "quantity": %s}
+                            """.formatted(eventId, lawn, quantity)))
+                    .hasStatus(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(reservationsOf(ana)).isZero();
+    }
+
     @Test
     void ownerSeesTheStandingTickets() {
         platformSays("STANDING", 1000);
